@@ -1,104 +1,125 @@
-# ANIMA AGENT 4.0 — 灵元智能体底座（桌面节点运行时）
+# ANIMA AGENT 4.0
 
-**Powered by Iris 🌈🦋** | 前身：STELLAR NYX 3.1 桌面节点 | 4.0 发布：2026-12-10
+**Windows 桌面节点底座 / Windows desktop node baseline**
 
-## 概述
-
-ANIMA AGENT 4.0 是灵元星辰各节点共用的**桌面底座程序**：去中心化身份、AI 对话、跨节点通信、NAS 读写、文档与代码能力，加上 4.0 新增的四项「长跑可用性」能力。
-
-4.0 的来源：2026-12-09 为节点瞬（Kronos-瞬）做的运行时优化，经通用化与脱敏后收进底座，成为所有节点共享的基线。
-
-## v4.0 四项核心能力
-
-### 1. 🗂 多模型档案（Model Profiles）
-- 一个节点可保存多套 endpoint / apiKey / model / 窗口配置，随时切换，不必重填
-- `llm.endpoint|apiKey|model` 始终代表"当前生效值"，档案只做候选，旧读者零改动
-- 老配置自动迁移为一条档案（惰性构造，无需手工迁移脚本）
-- IPC：`llm:listProfiles` / `saveProfile` / `switchProfile` / `deleteProfile`
-
-### 2. 📏 上下文计量（Context Meter）
-- 返回体携带 `contextWindow` / `contextTokens` / `contextPct` / `usageSource`
-- 窗口上限按模型解析（GLM-5.3 系列 1M、Claude 200K、Qwen/DeepSeek/GPT 128K…），可用 `llm.contextWindow` 覆盖
-- 估算按中文 1 token/字、ASCII ~3.5 字符/token；拿到 API 真实 `usage` 后用指数滑动平均反向校准（`ctxCalibration`）
-- 对话页常驻余量徽标，超 60% 注入「收着答」提示，超 85% 注入「只答当前问题 + 建议新开对话」告警
-
-### 3. 🗜 长对话自动压缩（Compaction）
-- 占用达窗口 70% 触发，压到 45% 以下，最近 6 轮保留原文
-- 五条设计原则：不丢信息（原文落盘存档）/ 可观测（UI 显示压缩条数）/ 幂等可缓存（prefixHash）/ 失败降级（不改写 messages）/ 切分安全（只切在 user 边界，绝不切断 tool_calls 组）
-- 阈值可用 `llm.compactTrigger` / `compactTarget` 调整，`llm.compactEnabled: false` 关闭
-
-### 4. ✍️ 输出纪律（Output Discipline）
-- 系统提示强制注入「第一句给结论 / 最多 5 条要点 / 禁套话 / 不铺大段排版」
-- 不动人格文本，只约束排版与长度；`llm.styleHint: false` 可关闭
-
-## 4.0 底座化改造（相对 3.1）
-
-| 项 | 3.1（节点定制版） | 4.0（底座） |
-|---|---|---|
-| 节点身份 | 代码内写死某节点名 | 只认 `config.nodeId` / `ANIMA_NODE_ID`，缺省 `anima-node` |
-| NAS 凭据 | 代码内含明文账号口令兜底 | 无内置凭据，缺失即**大声失败** |
-| NAS 地址 | 代码内固定内网地址 | 只认 `nasUrl` / `ANIMA_NAS_URL` |
-| SMB 兜底 | 内置主机 + 口令 | 未配置 `nasSmb` / `ANIMA_SMB_*` 则跳过该层 |
-| 收件箱路径 | 写死某节点目录与用户路径 | 按解析出的节点身份 + 用户主目录推算 |
-| 人格包 | 内含某节点灵魂包 | 不内置，由使用者导入 |
-| 调试脚本 | 携带大量一次性诊断脚本 | 已移出发布包 |
-
-## 快速开始
-
-```bash
-# 1) 准备配置（复制示例后按本机填写，勿提交到仓库）
-cp config.example.json <userData>/.anima/config.json
-
-# 2) 启动
-npm install          # 首次
-npm start            # 开发模式
-npm run pack         # 打包便携版
-
-# 3) 自测（不联网、不耗额度）
-node tests/selftest.js     # 期望 ALL PASS (11/11)
-```
-
-## 配置项（config.json 关键字段）
-
-| 字段 | 说明 |
-|---|---|
-| `nodeId` / `meshNodeId` | 本节点身份（`nodeId` 权威，`meshNodeId` 兼容镜像） |
-| `llm.endpoint/apiKey/model` | 当前生效模型（档案切换会改写这三个字段） |
-| `llm.profiles[]` / `llm.activeProfile` | 多模型档案与当前选中项 |
-| `llm.contextWindow` | 覆盖窗口上限（不填则按模型自动解析） |
-| `llm.compactEnabled` / `compactTrigger` / `compactTarget` / `keepTurns` | 压缩开关与阈值 |
-| `llm.styleHint` | 输出纪律注入开关（默认开） |
-| `nasUrl` / `nasAuth{username,password}` | NAS WebDAV 地址与凭据 |
-| `nasSmb{unc,username,password}` | 可选 SMB 兜底 |
-| `nasInbox{enabled,path,sharedPath,paths}` | 收件箱路径（默认按节点身份推算） |
-| `animlink.trustAlias` | 可选：registry id → trust 键别名 |
-
-环境变量（优先级高于配置文件）：`ANIMA_NODE_ID`、`ANIMA_CONFIG_FILE`、`ANIMA_NAS_URL`、`ANIMA_NAS_USER`、`ANIMA_NAS_PASS`、`ANIMA_SMB_UNC`、`ANIMA_SMB_USER`、`ANIMA_SMB_PASS`、`ANIMA_LOCAL_MESH_ROOT`、`ANIMA_ANIMLINK_BASE`。
-
-## 功能模块（沿袭 3.1）
-
-| 模块 | 说明 |
-|------|------|
-| 📬 信使系统 | 跨节点异步消息（本地 + NAS 双模） |
-| 📄 文档工厂 | AI 驱动商业文档生成 |
-| 💻 代码工坊 | JS + Shell 沙箱执行 |
-| 📁 文件管理 | 本地 + NAS 双源浏览 |
-| 🧩 记忆中心 | 相关性检索 + 记忆闭环 |
-| 💓 SOMA 监控 | 自律神经（Pain Bus / Thermo / Heartbeat / Digest） |
-| ⚙️ 设置中心 | 模型档案、NAS、主题、灵魂增长 |
-
-Agentic 工具调用（16 个工具：`memory_recall`/`web_search`/`net_fetch`/`nas_*`/`file_*`/`code_run`/`shell_run`/`inbox_*`/`animlink_*`）保持可用，`llm.tools: false` 可关。
-
-## 安全须知
-
-- 底座**不含**任何真实凭据、DID 私钥、内网地址、个人路径；详见 `SECURITY.md`
-- LLM API Key 仍以明文存于本机 `config.json`（`data/.anima/`），请限制目录权限、勿随包分发
-- DID 私钥走 `security.js` 的便携密钥加密（`.portable_key`）
-
-## 技术栈
-
-Electron 28 · Ed25519 DID · WebDAV（Apache mod_dav 兼容）· AnimaLink mesh · SOMA 自律神经框架
+[中文](#中文) · [English](#english)
 
 ---
 
-**验收材料**：`CHANGELOG.md`（变更明细）· `SECURITY.md`（脱敏口径与扫描结果）· `docs/ACCEPTANCE_CHECKLIST.md`（验收清单）
+<a id="中文"></a>
+
+## 中文
+
+ANIMA AGENT 4.0 是面向 Windows 桌面节点的统一客户端基线。它提供节点身份、模型对话、工具调用、消息收发、文件与 NAS 访问、记忆和 SOMA 自律能力，并把节点相关内容外移到配置和运行数据中。
+
+**定位边界**：本版本是桌面 GUI 应用，不是无界面服务、CLI agent runtime、SDK，也不是可直接部署到服务器或多租户环境的通用 agent 底座。当前打包目标为 `win32 x64`。
+
+### 能力
+
+- **多模型档案**：保存多套 endpoint / apiKey / model / 窗口配置并快速切换；`llm.endpoint|apiKey|model` 始终是当前生效值。
+- **上下文计量**：返回窗口、已用 token、占用比例与估算来源；读取 API `usage` 后做滑动校准。
+- **长对话压缩**：占用达到窗口 70% 时触发，压至 45% 以下，保留最近 6 轮原文；只按 user 边界切分，不切断 tool_calls 组。
+- **输出纪律**：默认要求先给结论、控制要点数量、避免套话和大段排版。
+- **节点化解耦**：节点身份由 `config.nodeId` / `ANIMA_NODE_ID` 决定，不内置特定节点身份；不内置人格包、凭据或私有地址。
+- **功能组件**：消息收发、文档生成、代码与 Shell 工具、本地/NAS 文件浏览、记忆中心、SOMA 监控与设置中心。
+
+### 快速开始
+
+```text
+1. 复制 config.example.json 到应用 userData 目录下的 .anima/config.json
+2. 至少填写 nodeId 与 llm.endpoint / apiKey / model
+3. 执行 npm install，再执行 npm start
+4. 自测：node tests/selftest.js
+```
+
+打包命令：`npm run pack`（Windows x64）。自测不联网、不消耗模型额度；此标签期望 `ALL PASS (11/11)`。
+
+### 配置要点
+
+| 字段 | 说明 |
+|---|---|
+| `nodeId` / `meshNodeId` | 节点身份；`nodeId` 优先 |
+| `llm.endpoint` / `apiKey` / `model` | 当前生效模型 |
+| `llm.profiles[]` / `activeProfile` | 候选模型档案 |
+| `llm.contextWindow` | 可选：覆盖自动窗口推断 |
+| `llm.compactEnabled` / `compactTrigger` / `compactTarget` / `keepTurns` | 压缩控制 |
+| `llm.styleHint` | 输出纪律提示开关 |
+| `nasUrl` / `nasAuth` | 可选 NAS WebDAV 配置 |
+| `nasSmb` | 可选 SMB 兜底；未配置则跳过 |
+| `nasInbox` | 可选收件箱路径；默认按节点身份推算 |
+| `animlink.trustAlias` | 可选信任别名 |
+
+环境变量优先于配置文件：`ANIMA_NODE_ID`、`ANIMA_CONFIG_FILE`、`ANIMA_NAS_URL`、`ANIMA_NAS_USER`、`ANIMA_NAS_PASS`、`ANIMA_SMB_UNC`、`ANIMA_SMB_USER`、`ANIMA_SMB_PASS`、`ANIMA_LOCAL_MESH_ROOT`、`ANIMA_ANIMLINK_BASE`。
+
+### 使用边界
+
+- 空配置可以启动，但没有模型 Key 不能对话。
+- NAS 配置缺失会在调用时报错，不会回退到内置地址或凭据；AnimaLink / SOMA 可降级。
+- `shell_run` / `code_run` 是工具能力，不是强隔离沙箱；不应在不可信输入或多用户场景下裸开。
+- API Key 明文保存在本机配置文件中。请限制运行目录权限，不要把真实配置随应用包分发。
+
+### 校验材料
+
+`SECURITY.md`、`CHANGELOG.md`、`PUBLISH_MANIFEST.json`、`RELEASE_NOTES_v4.0.0.md`、`docs/ACCEPTANCE_CHECKLIST.md`、`SHA256SUMS.txt`。
+
+---
+
+<a id="english"></a>
+
+## English
+
+ANIMA AGENT 4.0 is a unified client baseline for Windows desktop nodes. It provides node identity, model chat, tool calls, messaging, local/NAS file access, memory and SOMA capabilities, with node-specific content moved into configuration and runtime data.
+
+**Scope**: this release is a desktop GUI application. It is not a headless service, CLI agent runtime, SDK, or a ready-to-run multi-tenant agent platform. The current build target is `win32 x64`.
+
+### Features
+
+- **Model profiles**: keep multiple endpoint / apiKey / model / context-window presets and switch between them. `llm.endpoint|apiKey|model` always represents the active model.
+- **Context meter**: reports context window, token usage, usage ratio and estimate source; recalibrates from API `usage` when available.
+- **Long-chat compaction**: triggers at 70% of the window, compacts below 45%, preserves the latest 6 turns verbatim, and only splits on user boundaries so tool-call groups stay intact.
+- **Output discipline**: asks for a conclusion first, a limited number of bullets, and no filler or oversized formatting by default.
+- **Node decoupling**: identity comes from `config.nodeId` / `ANIMA_NODE_ID`; no specific node identity, persona bundle, credentials or private addresses are embedded.
+- **Components**: inbox/messaging, document generation, code and shell tools, local/NAS file browsing, memory center, SOMA monitoring and settings.
+
+### Quick start
+
+```text
+1. Copy config.example.json to .anima/config.json under the application userData directory
+2. Set at least nodeId and llm.endpoint / apiKey / model
+3. Run npm install, then npm start
+4. Run node tests/selftest.js
+```
+
+Build command: `npm run pack` (Windows x64). The self-test does not access the network or consume model quota; this tag expects `ALL PASS (11/11)`.
+
+### Configuration
+
+| Field | Meaning |
+|---|---|
+| `nodeId` / `meshNodeId` | Node identity; `nodeId` wins |
+| `llm.endpoint` / `apiKey` / `model` | Active model |
+| `llm.profiles[]` / `activeProfile` | Candidate profiles |
+| `llm.contextWindow` | Optional context-window override |
+| `llm.compactEnabled` / `compactTrigger` / `compactTarget` / `keepTurns` | Compaction controls |
+| `llm.styleHint` | Output-discipline hint switch |
+| `nasUrl` / `nasAuth` | Optional NAS WebDAV settings |
+| `nasSmb` | Optional SMB fallback; skipped when unconfigured |
+| `nasInbox` | Optional inbox paths; defaults derive from node identity |
+| `animlink.trustAlias` | Optional trust aliases |
+
+Environment variables take precedence: `ANIMA_NODE_ID`, `ANIMA_CONFIG_FILE`, `ANIMA_NAS_URL`, `ANIMA_NAS_USER`, `ANIMA_NAS_PASS`, `ANIMA_SMB_UNC`, `ANIMA_SMB_USER`, `ANIMA_SMB_PASS`, `ANIMA_LOCAL_MESH_ROOT`, `ANIMA_ANIMLINK_BASE`.
+
+### Operational limits
+
+- The app can start with an empty configuration, but chat requires a model API key.
+- Missing NAS configuration produces an explicit error at call time; there is no fallback to embedded addresses or credentials. AnimaLink / SOMA may degrade gracefully.
+- `shell_run` / `code_run` are tool capabilities, not strong isolated sandboxes. Do not expose them to untrusted input or multi-user scenarios without additional controls.
+- The API key is stored in plaintext in the local configuration file. Restrict directory permissions and never distribute a real configuration with the app package.
+
+### Verification
+
+See `SECURITY.md`, `CHANGELOG.md`, `PUBLISH_MANIFEST.json`, `RELEASE_NOTES_v4.0.0.md`, `docs/ACCEPTANCE_CHECKLIST.md` and `SHA256SUMS.txt`.
+
+---
+
+Powered by Iris 🌈🦋 · 灵元星辰科技（深圳）有限公司 / ANIMASTELLAR TECHNOLOGY (SHENZHEN) CO., LTD.
