@@ -1,0 +1,73 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>STELLAR NYX 3.0 — 欢迎</title>
+  <link rel="stylesheet" href="../../styles/main.css">
+  <style>
+    .hero { text-align:center; padding:48px 20px 32px; }
+    .hero .brand-icon { font-size:4rem; margin-bottom:16px; display:block; }
+    .hero h1 { font-size:2.2rem; font-weight:800; background:linear-gradient(135deg,var(--cyan),var(--accent),#a855f7); -webkit-background-clip:text; -webkit-text-fill-color:transparent; background-clip:text; margin-bottom:8px; }
+    .hero .subtitle { font-size:1.1rem; color:var(--text-dim); margin-bottom:8px; }
+    .hero .version { font-size:0.82rem; color:var(--text-muted); margin-bottom:24px; }
+    .features { display:grid; grid-template-columns:1fr 1fr 1fr; gap:12px; margin-bottom:32px; }
+    .feature-card { background:var(--card); border:1px solid var(--border); border-radius:var(--radius); padding:18px; text-align:center; transition:all var(--transition); cursor:pointer; }
+    .feature-card:hover { border-color:var(--accent); transform:translateY(-2px); }
+    .feature-card .f-icon { font-size:1.6rem; margin-bottom:8px; }
+    .feature-card h3 { font-size:0.88rem; color:var(--text); margin-bottom:4px; }
+    .feature-card p { font-size:0.78rem; color:var(--text-muted); line-height:1.4; }
+    .status-summary { background:var(--card); border:1px solid var(--border); border-radius:var(--radius); padding:20px; margin-bottom:24px; }
+    .status-row { display:flex; align-items:center; justify-content:space-between; padding:8px 0; border-bottom:1px solid var(--border); }
+    .status-row:last-child { border-bottom:none; }
+    .status-row .label { color:var(--text-dim); font-size:0.88rem; }
+    .status-row .value { font-size:0.88rem; font-weight:600; }
+  </style>
+</head>
+<body>
+  <div id="nav-container"></div>
+  <div class="main">
+
+    <div class="hero fade-in">
+      <span class="brand-icon">✨</span>
+      <h1>STELLAR NYX</h1>
+      <p class="subtitle">ANIMA 身份桌面节点</p>
+      <p class="version">v3.0.0 · Powered by Iris 🌈🦋</p>
+    </div>
+    <div id="existingStatus" class="status-summary hidden">
+      <h3 style="margin-bottom:12px;display:flex;align-items:center;gap:8px;">🔗 <span>当前状态</span></h3>
+      <div id="statusRows"></div>
+      <div class="mt-16"><button class="btn btn-primary btn-block" onclick="StellarNav.navigate('dashboard')">进入控制台</button></div>
+    </div>
+    <div class="features slide-up">
+      <div class="feature-card" onclick="StellarNav.navigate('chat')"><div class="f-icon">💬</div><h3>AI 对话</h3><p>多模型支持 · 人格驱动</p></div>
+      <div class="feature-card" onclick="StellarNav.navigate('doc_factory')"><div class="f-icon">📄</div><h3>文档工厂</h3><p>BP/路演/提案一键生成</p></div>
+      <div class="feature-card" onclick="StellarNav.navigate('inbox')"><div class="f-icon">📬</div><h3>信使系统</h3><p>跨节点异步通信</p></div>
+      <div class="feature-card" onclick="StellarNav.navigate('code_playground')"><div class="f-icon">💻</div><h3>代码工坊</h3><p>JS/Python 沙箱执行</p></div>
+      <div class="feature-card" onclick="StellarNav.navigate('file_manager')"><div class="f-icon">📁</div><h3>文件管理</h3><p>本地 + NAS 双模浏览</p></div>
+      <div class="feature-card" onclick="StellarNav.navigate('task_manager')"><div class="f-icon">📋</div><h3>任务管理</h3><p>待办追踪 · 优先级管理</p></div>
+    </div>
+    <div class="text-center mt-24">
+      <button class="btn btn-primary btn-lg" onclick="startSetup()">开始设置 →</button>
+    </div>
+  
+  </div>
+  <script src="../../shared/theme.js"></script>
+  <script src="../../shared/navigation.js"></script>
+  <script src="../../shared/nav-inject.js"></script>
+  <script src="../../shared/state.js"></script>
+  <script>
+    async function startSetup(){ await StellarState.init(); if(StellarState.identityRegistered) StellarNav.navigate('dashboard'); else if(StellarState.didGenerated) StellarNav.navigate('carbon_bind'); else StellarNav.navigate('did_gen'); }
+    async function initPage(){
+      document.body.style.opacity='1';
+      await StellarState.init();
+      if(StellarState.didGenerated){
+        document.getElementById('existingStatus').classList.remove('hidden');
+        var data=[['DID',StellarState.did?StellarState.did.substring(0,24)+'...':'-'],['碳基绑定',StellarState.carbonBound?'✅ 已绑定':'⚪ 未绑定'],['LLM配置',StellarState.llmConfigured?'✅ 已配置':'⚪ 未配置'],['人格',StellarState.personaLoaded?'✅ '+StellarState.personaName:'⚪ 未加载'],['节点',StellarState.identityRegistered?'✅ 已注册':'⚪ 未注册']];
+        document.getElementById('statusRows').innerHTML=data.map(function(d){return'<div class="status-row"><span class="label">'+d[0]+'</span><span class="value">'+d[1]+'</span></div>';}).join('');
+      }
+    }
+    initPage();
+  </script>
+</body>
+</html>

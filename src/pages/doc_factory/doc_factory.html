@@ -1,0 +1,97 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>STELLAR NYX 3.0 — 文档工厂</title>
+  <link rel="stylesheet" href="../../styles/main.css">
+  <style>
+    .doc-templates-grid{display:grid;grid-template-columns:1fr 1fr 1fr;gap:16px;margin-bottom:24px;}
+    .doc-template-card{background:var(--card);border:2px solid var(--border);border-radius:var(--radius);padding:24px;cursor:pointer;transition:all var(--transition);text-align:center;}
+    .doc-template-card:hover{border-color:var(--accent);transform:translateY(-2px);box-shadow:0 8px 24px rgba(0,0,0,0.3);}
+    .doc-template-card.selected{border-color:var(--accent);background:var(--accent-dim);}
+    .doc-template-card .dt-icon{font-size:2.5rem;margin-bottom:12px;}
+    .doc-template-card .dt-name{font-size:1rem;color:var(--text);font-weight:600;margin-bottom:4px;}
+    .doc-template-card .dt-desc{font-size:0.82rem;color:var(--text-muted);line-height:1.5;}
+    .doc-preview{padding:20px;background:#fff;border:1px solid var(--border);border-radius:var(--radius);color:#1a1c2e;min-height:200px;font-size:0.88rem;line-height:1.8;max-height:500px;overflow-y:auto;}
+    .doc-preview h1,.doc-preview h2,.doc-preview h3{color:#1a1c2e;}
+    .doc-preview p{margin:8px 0;color:#333;}
+    .doc-preview ul,.doc-preview ol{padding-left:20px;color:#333;}
+    .doc-preview code{background:#f0f0f0;padding:2px 6px;border-radius:4px;color:#d63384;}
+    .doc-preview pre{background:#f5f5f5;padding:12px;border-radius:6px;overflow-x:auto;color:#333;}
+  </style>
+</head>
+<body>
+  <div id="nav-container"></div>
+  <div class="main">
+    <div class="page-title"><span class="accent-bar"></span>📄 文档工厂</div>
+    <div id="toast" class="status-box hidden"></div>
+
+    <h3 class="page-subtitle">选择模板</h3>
+    <div class="doc-templates-grid" id="templates"></div>
+
+    <div class="card hidden" id="paramsCard">
+      <div class="card-header"><div class="card-icon">📝</div><h3>填写信息</h3></div>
+      <div class="card-body"><div id="paramsForm"></div>
+        <button class="btn btn-primary w-full mt-16" onclick="generate()">🤖 AI 生成文档</button>
+      </div>
+    </div>
+
+    <div class="card hidden" id="resultCard">
+      <div class="card-header"><div class="card-icon">📄</div><h3>生成结果</h3></div>
+      <div class="card-body">
+        <div id="loadingSpinner" class="hidden"><div class="spinner"></div><p class="text-center" style="color:var(--text-dim);">AI 正在生成文档...</p></div>
+        <div id="docPreview" class="doc-preview"></div>
+        <div class="flex flex-gap-sm mt-16"><button class="btn btn-secondary btn-sm" onclick="copyDoc()">📋 复制</button><button class="btn btn-ghost btn-sm" onclick="document.getElementById('resultCard').classList.add('hidden')">关闭</button></div>
+      </div>
+    </div>
+  </div>
+  <script src="../../shared/theme.js"></script>
+  <script src="../../shared/navigation.js"></script>
+  <script src="../../shared/nav-inject.js"></script>
+  <script src="../../shared/state.js"></script>
+  <script>
+    var TEMPLATES = [
+      {id:'bp',name:'商业计划书',icon:'📊',desc:'融资 BP / 商业计划书',fields:[{key:'name',label:'项目名称'},{key:'desc',label:'项目简介'},{key:'amount',label:'融资金额'},{key:'stage',label:'项目阶段'},{key:'team',label:'团队介绍'}]},
+      {id:'pitch',name:'路演演讲稿',icon:'🎤',desc:'3 分钟投资人路演',fields:[{key:'name',label:'项目名称'},{key:'highlight',label:'核心亮点'}]},
+      {id:'intro',name:'企业介绍',icon:'🏢',desc:'400 字公司简介',fields:[{key:'name',label:'企业名称'},{key:'biz',label:'主营业务'},{key:'founded',label:'成立时间'},{key:'team',label:'核心团队'},{key:'tech',label:'技术优势'}]},
+      {id:'proposal',name:'项目提案',icon:'📋',desc:'项目提案框架',fields:[{key:'name',label:'项目名称'},{key:'bg',label:'项目背景'},{key:'goal',label:'项目目标'},{key:'plan',label:'实施计划'}]},
+      {id:'report',name:'分析报告',icon:'📈',desc:'技术分析报告',fields:[{key:'topic',label:'分析主题'},{key:'dims',label:'分析维度'},{key:'source',label:'数据来源'}]}
+    ];
+
+    var selectedTemplate = null;
+    function toast(msg,type){var el=document.getElementById('toast');el.className='status-box status-'+(type||'info');el.innerHTML='<span class="icon">'+({info:'ℹ️',success:'✅',error:'❌',warning:'⚠️'}[type]||'ℹ️')+'</span> '+msg;el.classList.remove('hidden');setTimeout(function(){el.classList.add('hidden')},5000);}
+
+    function initTemplates(){
+      var grid=document.getElementById('templates');
+      grid.innerHTML=TEMPLATES.map(function(t){return'<div class="doc-template-card" onclick="selectTemplate(\''+t.id+'\')"><div class="dt-icon">'+t.icon+'</div><div class="dt-name">'+t.name+'</div><div class="dt-desc">'+t.desc+'</div></div>';}).join('');
+    }
+
+    function selectTemplate(id){
+      selectedTemplate=TEMPLATES.find(function(t){return t.id===id;});
+      document.querySelectorAll('.doc-template-card').forEach(function(c){c.classList.remove('selected');});
+      event.currentTarget.classList.add('selected');
+      var card=document.getElementById('paramsCard');card.classList.remove('hidden');
+      var form=document.getElementById('paramsForm');
+      form.innerHTML=selectedTemplate.fields.map(function(f){return'<div class="input-group"><label>'+f.label+'</label><input type="text" class="input-field" id="pf_'+f.key+'" placeholder="'+f.label+'"></div>';}).join('');
+      document.getElementById('resultCard').classList.add('hidden');
+    }
+
+    async function generate(){
+      if(!selectedTemplate){toast('请先选择模板','warning');return;}
+      var params={};selectedTemplate.fields.forEach(function(f){params[f.key]=document.getElementById('pf_'+f.key).value;});
+      document.getElementById('loadingSpinner').classList.remove('hidden');
+      document.getElementById('docPreview').innerHTML='';
+      document.getElementById('resultCard').classList.remove('hidden');
+      try{
+        var r=await window.stellarNyx.docGenerate({template:selectedTemplate.id,params:params});
+        document.getElementById('loadingSpinner').classList.add('hidden');
+        if(r.success&&r.reply){document.getElementById('docPreview').innerHTML=r.reply.replace(/\n/g,'<br>');}
+        else{document.getElementById('docPreview').innerHTML='<div class="status-box status-error"><span class="icon">❌</span>'+(r.error||'生成失败')+'</div>';}
+      }catch(e){document.getElementById('loadingSpinner').classList.add('hidden');document.getElementById('docPreview').innerHTML='<div class="status-box status-error"><span class="icon">❌</span>'+e.message+'</div>';}
+    }
+
+    function copyDoc(){var t=document.getElementById('docPreview').textContent;navigator.clipboard.writeText(t).then(function(){toast('已复制','success');}).catch(function(){toast('复制失败','error');});}
+    document.body.style.opacity='1';initTemplates();
+  </script>
+</body>
+</html>

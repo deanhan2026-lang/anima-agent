@@ -1,0 +1,242 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>STELLAR NYX 3.0 — SOMA 监控</title>
+  <link rel="stylesheet" href="../../styles/main.css">
+  <style>
+    .body-banner { display:flex; align-items:center; gap:16px; padding:16px 20px; border-radius:var(--radius); border:1px solid var(--border); background:var(--card); margin-bottom:16px; flex-wrap:wrap; }
+    .body-state { display:flex; align-items:center; gap:10px; font-size:1.05rem; font-weight:600; }
+    .body-state .dot { width:14px; height:14px; border-radius:50%; display:inline-block; }
+    .body-tag { font-size:0.78rem; padding:4px 12px; border-radius:999px; border:1px solid var(--border); color:var(--text-dim); background:var(--card2); }
+    .body-tag b { color:var(--text); }
+    .subsys-card { border:1px solid var(--border); border-radius:var(--radius); background:var(--card); padding:12px 14px; }
+    .subsys-card .sc-head { display:flex; align-items:center; gap:8px; font-size:0.85rem; font-weight:600; }
+    .subsys-card .sc-status { margin-left:auto; font-size:0.78rem; }
+    .subsys-card .sc-desc { font-size:0.75rem; color:var(--text-muted); margin-top:6px; line-height:1.5; }
+    .rule-row { display:flex; align-items:center; gap:10px; padding:8px 4px; border-bottom:1px solid var(--border); font-size:0.82rem; }
+    .rule-row:last-child { border-bottom:none; }
+    .rule-row .rule-desc { flex:1; color:var(--text-dim); }
+    .reflex-entry { padding:7px 4px; border-bottom:1px dashed var(--border); font-size:0.78rem; }
+    .reflex-entry:last-child { border-bottom:none; }
+    .reflex-entry .re-time { color:var(--text-muted); font-family:monospace; font-size:0.7rem; }
+    .reflex-entry .re-rule { color:var(--accent); }
+    .reflex-entry .re-detail { color:var(--text-dim); margin-top:2px; }
+  </style>
+</head>
+<body>
+  <div id="nav-container"></div>
+  <div class="main">
+    <div class="page-title"><span class="accent-bar"></span>💓 SOMA 自律系统 2.0</div>
+
+    <div id="errBanner" class="status-box status-error hidden"></div>
+
+    <!-- 身体状态横幅 -->
+    <div class="body-banner" id="bodyBanner">
+      <div class="body-state"><span class="dot" id="bodyDot"></span><span id="bodyStateLabel">检测中…</span></div>
+      <span class="body-tag">🧬 存活等级 <b id="survivalVal">-</b></span>
+      <span class="body-tag">⚡ 活动模式 <b id="activityVal">-</b></span>
+      <span class="body-tag" style="margin-left:auto;">🔄 自动刷新 30s</span>
+    </div>
+
+    <div class="dashboard-grid col3">
+      <div class="stat-card"><div class="stat-icon">💓</div><div class="stat-label">心跳</div><div class="stat-value" id="hbStatus">-</div></div>
+      <div class="stat-card"><div class="stat-icon">🔥</div><div class="stat-label">CPU / 内存</div><div class="stat-value" id="thermoVal">-</div></div>
+      <div class="stat-card"><div class="stat-icon">🚨</div><div class="stat-label">痛觉信号</div><div class="stat-value" id="painCount">0</div></div>
+    </div>
+
+    <!-- 六大子系统 -->
+    <div class="card"><div class="card-header"><div class="card-icon">🧩</div><h3>六大子系统</h3></div>
+      <div class="card-body">
+        <div class="dashboard-grid col3" id="subsysGrid"><div class="empty-state"><p>加载中...</p></div></div>
+      </div>
+    </div>
+
+    <!-- 反射弧 -->
+    <div class="card"><div class="card-header"><div class="card-icon">⚡</div><h3>反射弧（自动反应规则）</h3></div>
+      <div class="card-body">
+        <div id="reflexRules"><div class="empty-state"><p>加载中...</p></div></div>
+        <div class="card-header" style="border-top:1px solid var(--border);border-radius:0;margin-top:8px;padding:10px 0 6px;"><div class="card-icon">📜</div><h3>最近动作日志</h3></div>
+        <div id="reflexLog"><div class="empty-state"><p>暂无动作记录</p></div></div>
+      </div>
+    </div>
+
+    <!-- 代谢 -->
+    <div class="card"><div class="card-header"><div class="card-icon">🧬</div><h3>代谢（自动维护）</h3><button class="btn btn-ghost btn-sm ml-auto" onclick="runMetabolism()">⚙️ 立即代谢</button></div>
+      <div class="card-body">
+        <div id="metabolismInfo"><div class="empty-state"><p>加载中...</p></div></div>
+      </div>
+    </div>
+
+    <div class="card"><div class="card-header"><div class="card-icon">🚨</div><h3>痛觉信号列表</h3><button class="btn btn-ghost btn-sm ml-auto" onclick="refreshAll()">🔄 刷新</button></div>
+      <div class="card-body"><div id="painList"><div class="empty-state"><p>加载中...</p></div></div></div>
+    </div>
+
+    <button class="btn btn-ghost btn-sm mt-16" onclick="doDigest()">🧹 清理过期数据（旧版 Digest）</button>
+  </div>
+
+  <script src="../../shared/theme.js"></script>
+  <script src="../../shared/navigation.js"></script>
+  <script src="../../shared/nav-inject.js"></script>
+  <script>
+    var refreshTimer = null;
+    var BODY_COLORS = { healthy:'#22c55e', attention:'#eab308', sick:'#f97316', critical:'#ef4444' };
+    var BODY_LABELS = { healthy:'健康', attention:'注意', sick:'异常', critical:'危急' };
+
+    function showErr(msg) {
+      var el = document.getElementById('errBanner');
+      el.textContent = '⚠️ ' + msg;
+      el.classList.remove('hidden');
+      setTimeout(function(){ el.classList.add('hidden'); }, 6000);
+    }
+
+    async function refreshAll() {
+      try {
+        var s = null;
+        try { s = await window.stellarNyx.somaStatus(); } catch(e) { showErr('somaStatus IPC 失败: ' + e.message); }
+        if (s && s.success && s.state) {
+          var st = s.state;
+
+          // 身体状态横幅
+          var body = st.bodyState || 'healthy';
+          var bdot = document.getElementById('bodyDot');
+          bdot.style.background = BODY_COLORS[body] || '#888';
+          document.getElementById('bodyStateLabel').textContent = (st.bodyStateMeta && st.bodyStateMeta.icon ? st.bodyStateMeta.icon + ' ' : '') + (BODY_LABELS[body] || body);
+          document.getElementById('survivalVal').textContent = st.survivalLevel + (st.survivalMeta ? ' · ' + st.survivalMeta : '');
+          document.getElementById('activityVal').textContent = st.activityMode === 'active' ? '活跃' : st.activityMode === 'idle' ? '待机' : '休眠';
+
+          // 子系统
+          var subs = st.subsystems || {};
+          var defs = [
+            ['painBus','🚨','痛觉信号','PainBus P0-P3'],
+            ['thermo','🔥','资源水位','Thermo CPU/内存/磁盘'],
+            ['heartd','💓','心跳守护','HeartDaemon 身份自持'],
+            ['reflex','⚡','反射弧','Reflex 规则自动反应'],
+            ['metabolism','🧬','代谢','Metabolism 定时维护'],
+            ['homeostasis','🧭','稳态','Homeostasis 状态判定']
+          ];
+          var grid = document.getElementById('subsysGrid');
+          grid.innerHTML = defs.map(function(d){
+            var on = subs[d[0]] === true;
+            return '<div class="subsys-card"><div class="sc-head"><span>'+(on?'🟢':'🔴')+'</span><span>'+d[2]+'</span><span class="sc-status">'+(on?'运行中':'未启动')+'</span></div><div class="sc-desc">'+d[3]+'</div></div>';
+          }).join('');
+
+          // 心跳
+          if (st.heartStatus) {
+            var hs = st.heartStatus;
+            var hbEl = document.getElementById('hbStatus');
+            if (hs.running) { hbEl.textContent = '运行中' + (hs.isStale ? ' ⚠️失联' : ''); hbEl.style.color = hs.isStale ? 'var(--yellow)' : 'var(--green)'; }
+            else { hbEl.textContent = '未启动'; hbEl.style.color = 'var(--red)'; }
+          }
+
+          // 资源
+          if (st.latestSample) {
+            var ls = st.latestSample;
+            document.getElementById('thermoVal').textContent = (ls.cpu||0).toFixed(1)+'% / '+(ls.memory&&ls.memory.used?ls.memory.used:'-');
+          }
+
+          // 痛觉统计
+          if (st.painStats) document.getElementById('painCount').textContent = st.painStats.open + ' / ' + st.painStats.total;
+
+          // 反射弧规则
+          if (st.reflexRules && st.reflexRules.length) {
+            var rulesEl = document.getElementById('reflexRules');
+            rulesEl.innerHTML = st.reflexRules.map(function(r){
+              var on = r.enabled;
+              return '<div class="rule-row"><span>'+(on?'🟢':'⚪')+'</span><span class="rule-desc">'+esc(r.desc)+' <span style="color:var(--text-muted);font-size:0.7rem;">('+esc(r.match||'')+')</span></span><label class="toggle"><input type="checkbox" '+(on?'checked':'')+' onchange="toggleRule(\''+esc(r.id)+'\', this.checked)"><span class="slider"></span></label></div>';
+            }).join('');
+          }
+
+          // 反射弧日志
+          if (st.reflexLog && st.reflexLog.length) {
+            document.getElementById('reflexLog').innerHTML = st.reflexLog.map(function(e){
+              return '<div class="reflex-entry"><span class="re-time">'+esc((e.time||'').replace('T',' ').slice(0,19))+'</span> <span class="re-rule">'+esc(e.rule||'')+'</span> <span class="badge badge-'+(e.status==='ok'?'completed':e.status==='error'?'failed':'pending')+'">'+(e.status==='ok'?'OK':e.status==='error'?'ERR':'…')+'</span><div class="re-detail">'+esc(e.detail||'')+'</div></div>';
+            }).join('');
+          }
+
+          // 代谢状态
+          if (st.metabolismStatus) {
+            var m = st.metabolismStatus;
+            document.getElementById('metabolismInfo').innerHTML =
+              '<div class="text-sm" style="color:var(--text-dim);line-height:1.9;">' +
+              '上次运行: <b style="color:var(--text);">' + (m.lastRun ? esc(m.lastRun.replace('T',' ').slice(0,19)) : '尚未运行') + '</b><br>' +
+              '下次计划: <b style="color:var(--text);">' + (m.nextRun ? esc(m.nextRun.replace('T',' ').slice(0,19)) : '-') + '</b><br>' +
+              '累计: <b style="color:var(--text);">' + (m.runs||0) + '</b> 次运行 · 归档 <b style="color:var(--text);">' + (m.archived||0) + '</b> 个对话 · 清理 <b style="color:var(--text);">' + (m.cleaned||0) + '</b> 个文件</div>';
+          }
+        } else {
+          document.getElementById('subsysGrid').innerHTML = '<div class="empty-state"><p>SOMA 子系统未初始化</p></div>';
+        }
+
+        try {
+          var p = await window.stellarNyx.somaPainListAll();
+          var pl = document.getElementById('painList');
+          if (p && p.success && p.signals && p.signals.length) {
+            pl.innerHTML = '';
+            for (var i = 0; i < p.signals.length; i++) {
+              var sig = p.signals[i];
+              if (!sig) continue;
+              var levelBadge = sig.level === 'P0' ? 'failed' : sig.level === 'P1' ? 'pending' : sig.level === 'P2' ? 'accent' : 'offline';
+              var div = document.createElement('div');
+              div.className = 'list-item';
+              div.innerHTML = '<div class="li-icon">🚨</div><div class="li-body"><div class="li-title">' + esc(sig.source||'?') + ' <span class="badge badge-' + levelBadge + '">' + (sig.level||'?') + '</span> ' + (sig.status==='resolved'?'<span class="badge badge-completed">已解决</span>':'') + '</div><div class="li-subtitle">' + esc(sig.message||'') + '</div></div><div class="li-actions">' + (sig.status==='open'?'<button class="btn btn-ghost btn-sm" onclick="resolvePain(\'' + String(sig.id||'').replace(/'/g,"\\'") + '\')">✅</button>':'') + '</div>';
+              pl.appendChild(div);
+            }
+          } else {
+            pl.innerHTML = '<div class="empty-state"><div class="empty-icon">✅</div><p>无活跃痛觉信号</p></div>';
+          }
+        } catch(e) { showErr('PainBus 加载失败: ' + e.message); }
+      } catch(e) { showErr('刷新失败: ' + e.message); }
+    }
+
+    async function toggleRule(ruleId, enabled) {
+      try {
+        var r = await window.stellarNyx.somaReflexSetRule(ruleId, enabled);
+        if (r && r.success) showErr((enabled?'✅ 已启用':'已停用') + '规则: ' + ruleId);
+        else showErr('切换失败: ' + ((r&&r.error)||'未知'));
+      } catch(e) { showErr('切换失败: ' + e.message); }
+    }
+
+    async function runMetabolism() {
+      try {
+        var r = await window.stellarNyx.somaMetabolismRunNow();
+        if (r && r.success) {
+          showErr('✅ 代谢完成：归档 ' + (r.archived||0) + ' 个对话，清理 ' + (r.cleaned||0) + ' 个文件');
+          refreshAll();
+        } else { showErr('代谢失败: ' + ((r&&r.error)||'未知')); }
+      } catch(e) { showErr('代谢失败: ' + e.message); }
+    }
+
+    async function resolvePain(id) {
+      try {
+        await window.stellarNyx.somaPainResolve(String(id));
+        refreshAll();
+      } catch(e) { showErr('解决失败: ' + e.message); }
+    }
+
+    async function doDigest() {
+      try {
+        var r = await window.stellarNyx.somaDigestCleanup();
+        if (r && r.success) { alert('✅ 已清理 ' + (r.cleaned||0) + ' 个过期文件'); }
+        else { alert('清理失败: ' + (r?r.error:'未知错误')); }
+      } catch(e) { alert('清理失败: ' + e.message); }
+    }
+
+    function esc(s) { return String(s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
+
+    function initPage() {
+      document.body.style.opacity = '1';
+      refreshAll();
+      if (refreshTimer) clearInterval(refreshTimer);
+      refreshTimer = setInterval(refreshAll, 30000);
+      // 通知稳态：用户正在查看
+      try { window.stellarNyx.somaActivity(); } catch(e) {}
+    }
+
+    window.addEventListener('beforeunload', function() {
+      if (refreshTimer) { clearInterval(refreshTimer); refreshTimer = null; }
+    });
+
+    initPage();
+  </script>
+</body>
+</html>

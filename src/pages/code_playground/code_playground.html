@@ -1,0 +1,57 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>STELLAR NYX 3.0 — 代码工坊</title>
+  <link rel="stylesheet" href="../../styles/main.css">
+  <style>.playground-layout{display:flex;gap:16px;height:480px;} .playground-editor{flex:1;display:flex;flex-direction:column;} .playground-editor textarea{flex:1;background:#0d1117;border:1px solid var(--border);border-radius:var(--radius-sm);padding:16px;color:#e2e8f0;font-family:'SF Mono','Fira Code',monospace;font-size:0.84rem;resize:none;outline:none;line-height:1.6;tab-size:2;} .playground-editor textarea:focus{border-color:var(--accent);} .playground-output{flex:1;background:#0d1117;border:1px solid var(--border);border-radius:var(--radius-sm);padding:16px;overflow-y:auto;font-family:'SF Mono','Fira Code',monospace;font-size:0.82rem;color:var(--text-dim);line-height:1.7;} .playground-output .out-line.error{color:var(--red);} .playground-output .out-line.success{color:var(--green);} .playground-toolbar{display:flex;gap:8px;margin-bottom:12px;align-items:center;} .playground-toolbar select{background:var(--card2);border:1px solid var(--border);border-radius:var(--radius-xs);color:var(--text-dim);padding:6px 10px;font-size:0.82rem;}</style>
+</head>
+<body>
+  <div id="nav-container"></div>
+  <div class="main">
+    <div class="page-title"><span class="accent-bar"></span>💻 代码工坊</div>
+    <div class="playground-toolbar">
+      <select id="langSelect"><option value="js">JavaScript (Node.js)</option><option value="shell">Shell (PowerShell)</option></select>
+      <button class="btn btn-primary btn-sm" onclick="runCode()">▶ 运行</button>
+      <button class="btn btn-ghost btn-sm" onclick="clearOutput()">🗑️ 清空输出</button>
+      <span style="flex:1;"></span>
+      <span class="text-xs" style="color:var(--text-muted);">Ctrl+Enter 运行</span>
+    </div>
+    <div class="playground-layout">
+      <div class="playground-editor">
+        <textarea id="codeEditor" placeholder="// 输入你的代码..." onkeydown="onEditorKey(event)"></textarea>
+      </div>
+      <div class="playground-output" id="output"></div>
+    </div>
+  </div>
+  <script src="../../shared/theme.js"></script>
+  <script src="../../shared/navigation.js"></script>
+  <script src="../../shared/nav-inject.js"></script>
+  <script>
+    function runCode(){
+      var lang=document.getElementById('langSelect').value;
+      var code=document.getElementById('codeEditor').value.trim();
+      if(!code){addOutput('请输入代码','log');return;}
+      addOutput('▶ 运行中...','log');
+      if(lang==='js'){
+        window.stellarNyx.codeRunJs(code).then(function(r){
+          document.getElementById('output').innerHTML='';
+          if(r.output){r.output.forEach(function(o){addOutput(o.text,o.type);});}
+          if(r.hadError)addOutput('⚠ 执行时有错误','err');
+        }).catch(function(e){addOutput(e.message,'err');});
+      } else {
+        window.stellarNyx.codeRunShell({command:code}).then(function(r){
+          document.getElementById('output').innerHTML='';
+          if(r.output)addOutput(r.output,'log');
+          if(r.hadError)addOutput('⚠ 执行时有错误','err');
+        }).catch(function(e){addOutput(e.message,'err');});
+      }
+    }
+    function addOutput(text,type){var el=document.getElementById('output');el.innerHTML+='<div class="out-line '+(type||'log')+'">'+esc(text)+'</div>';el.scrollTop=el.scrollHeight;}
+    function clearOutput(){document.getElementById('output').innerHTML='';}
+    function onEditorKey(e){if((e.ctrlKey||e.metaKey)&&e.key==='Enter'){e.preventDefault();runCode();}}
+    function esc(s){return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');}
+    document.body.style.opacity='1';
+  </script>
+</body>
+</html>

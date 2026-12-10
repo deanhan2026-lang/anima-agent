@@ -1,0 +1,598 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>STELLAR NYX 3.0 — 对话</title>
+  <link rel="stylesheet" href="../../styles/main.css">
+  <style>
+    .chat-layout { display:flex; height:calc(100vh - var(--nav-h) - 80px); gap:0; }
+    .sidebar { width:240px; min-width:240px; background:var(--card); border:1px solid var(--border); border-radius:var(--radius) 0 0 var(--radius); display:flex; flex-direction:column; }
+    .sidebar-header { padding:12px; border-bottom:1px solid var(--border); font-size:0.82rem; color:var(--text-dim); display:flex; justify-content:space-between; align-items:center; }
+    .sidebar-header .hd-actions { display:flex; gap:6px; }
+    .sidebar-header button { background:var(--accent-dim); color:var(--accent); border:none; padding:4px 10px; border-radius:var(--radius-xs); cursor:pointer; font-size:0.8rem; }
+    .sidebar-header button.danger { background:rgba(239,68,68,0.12); color:var(--red); }
+    .conv-list { flex:1; overflow-y:auto; padding:8px; }
+    .conv-item { position:relative; padding:8px 40px 8px 12px; border-radius:var(--radius-xs); margin-bottom:4px; cursor:pointer; font-size:0.84rem; color:var(--text-dim); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+    .conv-item:hover { background:var(--card-hover); color:var(--text); }
+    .conv-item.active { background:var(--accent-dim); color:var(--accent); }
+    .conv-del { position:absolute; right:6px; top:50%; transform:translateY(-50%); width:22px; height:22px; border:none; background:transparent; color:var(--text-muted); border-radius:4px; cursor:pointer; display:none; font-size:0.72rem; line-height:1; }
+    .conv-item:hover .conv-del { display:block; }
+    .conv-del:hover { background:rgba(239,68,68,0.15); color:var(--red); }
+    .chat-area { flex:1; display:flex; flex-direction:column; border:1px solid var(--border); border-left:none; border-radius:0 var(--radius) var(--radius) 0; }
+    .chat-header { padding:12px 20px; border-bottom:1px solid var(--border); display:flex; justify-content:space-between; align-items:center; }
+    .chat-header .title { font-size:0.9rem; font-weight:600; }
+    .messages { flex:1; overflow-y:auto; padding:20px; }
+    .msg { max-width:80%; margin-bottom:16px; position:relative; }
+    .msg.user { margin-left:auto; }
+    .msg.assistant { margin-right:auto; }
+    .msg-content { padding:12px 16px; border-radius:var(--radius); font-size:0.9rem; line-height:1.7; white-space:pre-wrap; word-break:break-word; }
+    .msg.user .msg-content { background:var(--accent); color:#fff; border-radius:var(--radius) var(--radius) 4px var(--radius); }
+    .msg.assistant .msg-content { background:var(--card2); border:1px solid var(--border); border-radius:var(--radius) var(--radius) var(--radius) 4px; color:var(--text); }
+    .msg.assistant .msg-content code { background:var(--card); padding:2px 6px; border-radius:4px; font-size:0.84rem; color:var(--cyan); }
+    .msg.assistant .msg-content pre { background:var(--card); padding:12px; border-radius:var(--radius-xs); overflow-x:auto; margin:8px 0; }
+    .msg.assistant .msg-content pre code { background:none; padding:0; color:var(--text-dim); }
+    .msg-del { position:absolute; top:2px; right:2px; z-index:2; width:20px; height:20px; border:none; border-radius:4px; background:rgba(0,0,0,0.35); color:#fff; font-size:0.68rem; line-height:1; cursor:pointer; display:none; align-items:center; justify-content:center; }
+    .msg:hover .msg-del { display:flex; }
+    .msg-del:hover { background:rgba(239,68,68,0.8); }
+    /* 工具调用结果展示 */
+    .tool-call { max-width:90%; margin:6px auto 16px auto; border:1px solid var(--border); border-left:3px solid var(--cyan); background:var(--card2); border-radius:var(--radius-xs); font-size:0.8rem; }
+    .tool-call-header { padding:6px 12px; background:rgba(0,200,255,0.08); color:var(--cyan); border-radius:var(--radius-xs) var(--radius-xs) 0 0; font-weight:600; }
+    .tool-call-body { padding:8px 12px; color:var(--text-dim); max-height:200px; overflow-y:auto; white-space:pre-wrap; word-break:break-word; }
+    .tool-call-body::-webkit-scrollbar { width:4px; }
+    .tool-call-body::-webkit-scrollbar-thumb { background:var(--border); border-radius:2px; }
+    .loading-dots { display:inline-flex; gap:4px; align-items:center; }
+    .loading-dots span { width:6px; height:6px; background:var(--text-muted); border-radius:50%; animation:bounce 1.4s ease infinite; }
+    .loading-dots span:nth-child(2){animation-delay:0.2s;} .loading-dots span:nth-child(3){animation-delay:0.4s;}
+    @keyframes bounce { 0%,80%,100%{transform:scale(0)} 40%{transform:scale(1)} }
+    .welcome-msg { text-align:center; padding:60px 20px; color:var(--text-muted); }
+    .welcome-msg .icon { font-size:3rem; margin-bottom:12px; }
+    .error-banner { background:rgba(255,50,50,0.1); border:1px solid rgba(255,50,50,0.3); padding:8px 16px; font-size:0.82rem; color:var(--red); display:none; text-align:center; }
+    .error-banner.show { display:block; }
+    /* 工具栏 */
+    .input-area { padding:12px 20px; border-top:1px solid var(--border); }
+    .input-row { display:flex; gap:8px; align-items:flex-end; }
+    .input-row textarea { flex:1; background:var(--card2); border:1px solid var(--border); border-radius:var(--radius-sm); padding:10px 14px; color:var(--text); font-size:0.9rem; resize:none; min-height:44px; max-height:120px; font-family:inherit; outline:none; }
+    .input-row textarea:focus { border-color:var(--accent); }
+    .input-row .send-btn { width:44px; height:44px; border-radius:var(--radius-sm); border:none; background:var(--accent); color:#fff; font-size:1.1rem; cursor:pointer; transition:background 0.2s; }
+    .input-row .send-btn:disabled { opacity:0.5; cursor:not-allowed; }
+    .input-row .send-btn.stop { background:var(--red); }
+    .input-row .send-btn.stop:hover { background:#dc2626; }
+    .input-tools { display:flex; gap:6px; align-items:center; padding:6px 0; }
+    .input-tools select { background:var(--card); border:1px solid var(--border); border-radius:var(--radius-xs); color:var(--text-dim); font-size:0.78rem; padding:4px 8px; outline:none; }
+    .input-tools label { display:flex; align-items:center; gap:4px; font-size:0.78rem; color:var(--text-dim); cursor:pointer; }
+    .input-tools input[type="checkbox"] { accent-color:var(--accent); cursor:pointer; }
+    /* 上下文窗口计量 */
+    .ctx-meter { display:flex; align-items:center; gap:8px; margin-bottom:8px; }
+    .ctx-track { flex:1; height:4px; background:var(--card); border:1px solid var(--border); border-radius:2px; overflow:hidden; }
+    .ctx-fill { height:100%; width:0%; background:var(--cyan); transition:width 0.3s ease, background 0.3s ease; }
+    .ctx-text { font-size:0.72rem; color:var(--text-muted); white-space:nowrap; font-family:'SF Mono','Fira Code',monospace; letter-spacing:0.02em; }
+    .ctx-meter.warn .ctx-text { color:#f5a623; }
+    .ctx-meter.warn .ctx-fill { background:#f5a623; }
+    .ctx-meter.danger .ctx-text { color:var(--red); font-weight:700; }
+    .ctx-meter.danger .ctx-fill { background:var(--red); }
+  </style>
+</head>
+<body style="background:#0a0e1a;">
+  <div id="nav-container"></div>
+  <div class="main" style="padding-top:12px;">
+    <div class="error-banner" id="errorBanner"></div>
+    <div class="chat-layout">
+      <div class="sidebar">
+        <div class="sidebar-header"><span>对话历史</span><span class="hd-actions"><button class="danger" onclick="clearAllConvs()" title="清空全部对话记录">🗑 清空</button><button onclick="newConv()">+ 新建</button></span></div>
+        <div class="conv-list" id="convList"></div>
+      </div>
+      <div class="chat-area">
+        <div class="chat-header"><span class="title" id="chatTitle">新对话</span><span style="display:flex;gap:8px;align-items:center;"><button class="btn btn-ghost btn-sm" onclick="deleteCurrentConv()" title="删除当前对话" style="font-size:0.75rem;">🗑 删除</button><span class="badge badge-ghost" id="toolBadge" style="display:none;cursor:default;font-size:0.72rem;" title="本次回复中 AI 主动调用的工具次数">🔧 0 次调用</span><span class="badge badge-ghost" id="memBadge" style="display:none;cursor:default;font-size:0.72rem;" title="本次回复自动召回的跨窗口历史记忆条数">🧠 0 条记忆</span><span class="badge badge-ghost" id="compactBadge" onclick="showCompactInfo()" style="display:none;cursor:pointer;font-size:0.72rem;" title="早期对话已自动压缩为摘要（原文已存档，点击看详情）">🗜 0 条已压缩</span><span class="badge badge-ghost" id="ctxBadge" onclick="showCtxDetail()" style="cursor:pointer;font-size:0.72rem;border-color:var(--border);" title="上下文窗口占用（点击看明细）">📊 —</span><span class="badge badge-accent" id="modelBadge" onclick="testConn()" style="cursor:pointer;">LLM</span></span></div>
+        <div class="messages" id="messages"></div>
+        <div class="welcome-msg" id="welcomeMsg" style="display:block;">
+          <div class="icon">💬</div><h3>STELLAR NYX 3.0</h3>
+          <p>AI 对话已就绪<br>支持 DeepSeek / OpenAI / 智谱等多模型<br>按 <kbd>Enter</kbd> 发送，<kbd>Shift+Enter</kbd> 换行，<kbd>⏸</kbd> 可随时停止生成</p>
+        </div>
+        <div class="input-area">
+          <div class="ctx-meter" id="ctxMeter" title="上下文窗口占用：当前对话已用的 token 占模型窗口上限的比例">
+            <div class="ctx-track"><div class="ctx-fill" id="ctxFill"></div></div>
+            <span class="ctx-text" id="ctxText">上下文 —</span>
+          </div>
+          <div class="input-tools">
+            <select id="modelSelect" onchange="switchModel(this.value)" title="切换模型档案（在设置页管理档案）" style="background:var(--card);border:1px solid var(--border);border-radius:var(--radius-xs);color:var(--text);font-size:0.78rem;padding:4px 8px;outline:none;max-width:210px;">
+              <option value="">加载模型…</option>
+            </select>
+            <label title="启用联网搜索、记忆召回等工具调用功能">
+              <input type="checkbox" id="toolsEnabled" checked>
+              🔧 工具
+            </label>
+            <span style="flex:1;"></span>
+            <button class="btn btn-ghost btn-sm" onclick="autoReflect()" title="灵魂自省">💭 自省</button>
+          </div>
+          <div class="input-row">
+            <textarea id="chatInput" rows="1" placeholder="输入消息..." onkeydown="onKey(event)"></textarea>
+            <button class="send-btn" id="sendBtn" onclick="toggleSend()" title="发送">➤</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+  <script src="../../shared/theme.js"></script>
+  <script src="../../shared/navigation.js"></script>
+  <script src="../../shared/nav-inject.js"></script>
+  <script>
+    var curConv=null,msgs=[],sending=false,llmCfg=null,personaPrompt=null,curReqId=null;
+    // 上下文窗口计量状态
+    var ctxWin=128000, ctxSysTok=0, ctxMsgTok=0, ctxSource='estimate', ctxMaxOut=null;
+    var lastCompact=null; // 最近一次压缩信息（后端回报）
+
+    function showCompactInfo(){
+      if(!lastCompact)return;
+      var c=lastCompact;
+      if(c.error&&!c.removedCount){showErr('🗜 压缩未执行：'+c.error);return;}
+      showErr('🗜 已把 '+c.removedCount+' 条早期消息压成摘要（保留最近 '+c.keptCount+' 条原文）'
+        +'　占用 '+(c.pctBefore*100).toFixed(1)+'% → '+(c.pctAfter*100).toFixed(1)+'%'
+        +(c.cacheHit?'　（复用已有摘要，未重复付费）':'')
+        +(c.archivePath?'\n原文存档：'+c.archivePath:'')
+        +'\n摘要预览：'+String(c.summary||'').slice(0,160)+'…');
+    }
+
+    // 与后端同口径的估算：中文 1 token/字，ASCII ~3.5 字符/token
+    function estTok(t){
+      if(!t)return 0;
+      var s=String(t),cjk=0,other=0;
+      for(var i=0;i<s.length;i++){
+        var c=s.charCodeAt(i);
+        if((c>=0x4E00&&c<=0x9FFF)||(c>=0x3400&&c<=0x4DBF)||(c>=0x3000&&c<=0x303F)||(c>=0xFF00&&c<=0xFFEF))cjk++;
+        else other++;
+      }
+      return Math.ceil(cjk+other/3.5);
+    }
+    function fmtTok(n){
+      if(n>=1000000)return (n/1000000).toFixed(n>=10000000?1:2)+'M';
+      if(n>=100000)return (n/1000).toFixed(0)+'K';
+      if(n>=1000)return (n/1000).toFixed(1)+'K';
+      return String(n);
+    }
+    function convTokens(){
+      var n=0;
+      for(var i=0;i<msgs.length;i++){
+        var m=msgs[i];
+        if(m&&m.content&&m.content!=='...')n+=estTok(m.content)+4;
+      }
+      return n;
+    }
+    function updateCtxMeter(){
+      var input=document.getElementById('chatInput');
+      var pending=input?estTok(input.value):0;
+      var body=convTokens();
+      var total=ctxSysTok+body+pending;
+      var pct=ctxWin>0?total/ctxWin:0;
+      var bar=document.getElementById('ctxMeter');
+      var fill=document.getElementById('ctxFill');
+      var txt=document.getElementById('ctxText');
+      if(!bar||!fill||!txt)return;
+      var p100=Math.min(100,pct*100);
+      fill.style.width=p100.toFixed(1)+'%';
+      bar.className='ctx-meter'+(pct>=0.85?' danger':(pct>=0.6?' warn':''));
+      var warn=pct>=0.85?' ⚠️ 接近上限，建议新建对话':'';
+      txt.textContent=fmtTok(total)+' / '+fmtTok(ctxWin)+' · '+(pct*100).toFixed(1)+'%'+warn;
+      // 顶部徽标
+      var badge=document.getElementById('ctxBadge');
+      if(badge){
+        badge.textContent='📊 '+(pct*100).toFixed(0)+'%';
+        badge.title='上下文占用 '+fmtTok(total)+' / '+fmtTok(ctxWin)
+          +'（系统 '+fmtTok(ctxSysTok)+' + 对话 '+fmtTok(body)+' + 输入 '+fmtTok(pending)+'）'
+          +(ctxMaxOut?'\n模型最大输出：'+fmtTok(ctxMaxOut):'')
+          +'\n来源：'+(ctxSource==='api'?'API 实测':'本地估算')+'　点击查看明细';
+        badge.style.color=pct>=0.85?'var(--red)':(pct>=0.6?'#f5a623':'');
+        badge.style.borderColor=pct>=0.85?'rgba(255,82,82,0.4)':(pct>=0.6?'rgba(245,166,35,0.4)':'var(--border)');
+      }
+    }
+    function showCtxDetail(){
+      var body=convTokens();
+      var extra='';
+      if(lastCompact&&lastCompact.removedCount>0){
+        extra='\n🗜 早前 '+lastCompact.removedCount+' 条已压缩为摘要，实际发送占用约 '
+          +(lastCompact.pctAfter*100).toFixed(1)+'%'
+          +(lastCompact.archivePath?'　存档：'+lastCompact.archivePath:'');
+      }
+      showErr('📊 本地全文占用 '+fmtTok(ctxSysTok+body)+' / '+fmtTok(ctxWin)
+        +'　系统 '+fmtTok(ctxSysTok)+' ＋ 对话 '+fmtTok(body)
+        +'　剩余约 '+fmtTok(Math.max(0,ctxWin-ctxSysTok-body))+'　（'+(ctxSource==='api'?'API 实测':'本地估算')+'）'+extra);
+    }
+
+    // 从后端取窗口上限与系统开销（不触发 LLM 调用）
+    async function initCtx(){
+      try{
+        var r=await window.stellarNyx.llmContextStats({
+          model:(llmCfg&&llmCfg.model)||undefined,
+          messages:msgs
+        });
+        if(r&&r.success){
+          ctxWin=r.contextWindow||128000;
+          ctxSysTok=r.systemTokens||0;
+          ctxMaxOut=r.maxOutputTokens||null;
+          ctxSource='estimate';
+        }
+      }catch(e){}
+      updateCtxMeter();
+    }
+
+    async function initPage(){
+      document.body.style.opacity='1';
+      try{
+        var r=await window.stellarNyx.llmLoadConfig();
+        if(r.success&&r.config){
+          llmCfg=r.config;
+          var shortName=(llmCfg.model||'deepseek-chat').replace(/:free$/,'').replace(/^.+\//,'');
+          document.getElementById('modelBadge').textContent=shortName;
+        }
+        if(r&&r.profiles)renderModelSelect(r.profiles,r.activeProfile);
+      }catch(e){}
+      try{
+        var pr=await window.stellarNyx.personaGetSystemPrompt();
+        if(pr.success)personaPrompt=pr.systemPrompt;
+      }catch(e){}
+      loadConvs();
+      // 通知 SOMA 稳态：用户活跃
+      try{window.stellarNyx.somaActivity();}catch(e){}
+      initCtx();
+      var ci=document.getElementById('chatInput');
+      if(ci){ci.addEventListener('input',updateCtxMeter);}
+    }
+
+    // ── 模型档案下拉 ──
+    function renderModelSelect(profiles,activeId){
+      var sel=document.getElementById('modelSelect');
+      if(!sel)return;
+      if(!profiles||!profiles.length){
+        sel.innerHTML='<option value="">未配置模型</option>';
+        return;
+      }
+      sel.innerHTML=profiles.map(function(p){
+        var label=(p.label||p.model||'未命名');
+        return '<option value="'+esc(p.id)+'"'+(p.id===activeId?' selected':'')+'>'+esc(label)+'</option>';
+      }).join('');
+    }
+
+    async function switchModel(profileId){
+      if(!profileId)return;
+      try{
+        var r=await window.stellarNyx.llmSwitchProfile(profileId);
+        if(!r.success){showErr('⚠️ 切换失败: '+r.error);return;}
+        var c=await window.stellarNyx.llmLoadConfig();
+        if(c.success&&c.config){
+          llmCfg=c.config;
+          var shortName=(llmCfg.model||'').replace(/:free$/,'').replace(/^.+\//,'');
+          document.getElementById('modelBadge').textContent=shortName;
+        }
+        if(c&&c.profiles)renderModelSelect(c.profiles,c.activeProfile);
+        // 换了模型，窗口上限和系统开销都会变
+        await initCtx();
+        showErr('🔀 已切换到 '+((r.profile&&r.profile.label)||r.profile.model)+'（'+r.profile.model+'）');
+      }catch(e){showErr('⚠️ 切换异常: '+e.message);}
+    }
+
+    async function loadConvs(){
+      try{
+        var r=await window.stellarNyx.conversationList();
+        var list=document.getElementById('convList');
+        if(r.success&&r.conversations&&r.conversations.length){
+          list.innerHTML=r.conversations.map(function(c){
+            return'<div class="conv-item'+(curConv===c.id?' active':'')+'" onclick="loadConv(\''+c.id+'\')">'+esc(c.title||'未命名')+'<button class="conv-del" title="删除此对话" onclick="event.stopPropagation();deleteConv(\''+c.id+'\')">✕</button></div>';
+          }).join('');
+        } else {
+          list.innerHTML='<div style="color:var(--text-muted);font-size:0.82rem;text-align:center;padding:20px;">暂无对话记录</div>';
+        }
+      }catch(e){}
+    }
+
+    function resetCompactBadge(){
+      lastCompact=null;
+      var b=document.getElementById('compactBadge');
+      if(b){b.style.display='none';b.textContent='🗜 0 条已压缩';b.style.color='';b.style.borderColor='';}
+    }
+
+    function newConv(){
+      if(msgs.length&&curConv)saveConvSilent();
+      curConv=Date.now().toString(36)+Math.random().toString(36).slice(2,6);
+      msgs=[];
+      resetCompactBadge();
+      document.getElementById('chatTitle').textContent='新对话';
+      document.getElementById('chatInput').value='';
+      render();
+      document.getElementById('chatInput').focus();
+      loadConvs();
+    }
+
+    async function loadConv(id){
+      if(msgs.length&&curConv)saveConvSilent();
+      try{
+        var r=await window.stellarNyx.conversationLoad(id);
+        if(r.success&&r.conversation){
+          curConv=id;
+          msgs=r.conversation.messages||[];
+          resetCompactBadge();
+          document.getElementById('chatTitle').textContent=r.conversation.title||'对话';
+          render();
+          scrollDown();
+          loadConvs();
+        }
+      }catch(e){}
+    }
+
+    function title(){
+      for(var i=0;i<msgs.length;i++)if(msgs[i].role==='user')return msgs[i].content.substring(0,30);
+      return'新对话';
+    }
+
+    async function saveConvSilent(){
+      if(!msgs.length)return;
+      try{await window.stellarNyx.conversationSave({id:curConv,title:title(),messages:msgs});}catch(e){}
+    }
+
+    async function saveConv(){
+      if(!msgs.length)return;
+      try{await window.stellarNyx.conversationSave({id:curConv,title:title(),messages:msgs});loadConvs();}catch(e){}
+    }
+
+    // ── 聊天记录删除选项 ──
+    async function deleteConv(id){
+      if(!confirm('确定删除该对话记录？删除后不可恢复。'))return;
+      try{
+        await window.stellarNyx.conversationDelete(String(id));
+        if(curConv===String(id))newConv();else loadConvs();
+      }catch(e){showErr('删除失败: '+e.message);}
+    }
+    async function deleteCurrentConv(){
+      if(!curConv||!msgs.length){showErr('当前没有对话内容');return;}
+      if(!confirm('确定删除当前对话？删除后不可恢复。'))return;
+      try{await window.stellarNyx.conversationDelete(String(curConv));newConv();}catch(e){showErr('删除失败: '+e.message);}
+    }
+    async function clearAllConvs(){
+      if(!confirm('确定清空全部对话记录？此操作不可恢复！'))return;
+      try{var r=await window.stellarNyx.conversationClearAll();showErr('✅ 已清空 '+(r.deleted||0)+' 条对话记录');newConv();}catch(e){showErr('清空失败: '+e.message);}
+    }
+    async function deleteMsg(idx){
+      if(idx<0||idx>=msgs.length)return;
+      if(!confirm('确定删除这条消息？'))return;
+      msgs.splice(idx,1);render();scrollDown();saveConv();
+    }
+
+    // ── 发送 / 暂停切换 ──
+    function toggleSend(){ if(sending){ stopGenerating(); } else { send(); } }
+    function stopGenerating(){
+      if(!curReqId)return;
+      showErr('⏹ 已发送停止请求…');
+      try{window.stellarNyx.llmChatAbort(curReqId);}catch(e){}
+    }
+    function setSendBtn(mode){
+      var btn=document.getElementById('sendBtn');
+      if(mode==='stop'){btn.textContent='⏸';btn.classList.add('stop');btn.disabled=false;btn.title='停止生成';}
+      else{btn.textContent='➤';btn.classList.remove('stop');btn.disabled=false;btn.title='发送';}
+    }
+
+    // ── 渲染（增量更新，避免全局 innerHTML 闪烁）──
+    function render(){
+      var c=document.getElementById('messages');
+      var w=document.getElementById('welcomeMsg');
+      w.style.display=msgs.length?'none':'block';
+      if(!msgs.length){c.innerHTML='';return;}
+
+      // 只渲染最后一条或加载中的，保持旧消息稳定
+      var html='';
+      var len=msgs.length;
+      // 渲染除最后一条外的所有消息（静态）
+      for(var i=0;i<len-1;i++){
+        html+=renderMsg(msgs[i],false,i);
+      }
+      // 最后一条带状态（加载中 or 正常）
+      html+=renderMsg(msgs[len-1],true,len-1);
+      c.innerHTML=html;
+      updateCtxMeter();
+    }
+
+    // 渲染单条消息
+    function renderMsg(m,isLast,idx){
+      if(m.role==='tool'){
+        var name=m.name||'工具';
+        var body=esc(m.content||'').substring(0,2000)+(m.content&&m.content.length>2000?'\n...（已截断）':'');
+        return'<div class="tool-call"><div class="tool-call-header">🔧 '+esc(name)+'</div><div class="tool-call-body">'+body+'</div></div>';
+      }
+      var delBtn=(m.content==='...')?'':'<button class="msg-del" title="删除此消息" onclick="deleteMsg('+idx+')">✕</button>';
+      if(m.role==='user'){
+        var content=isLast&&m.content==='...'?
+          '<div class="loading-dots"><span></span><span></span><span></span></div>':
+          renderMd(m.content);
+        return'<div class="msg user"><div class="msg-content">'+delBtn+content+'</div></div>';
+      }
+      // assistant
+      var content=isLast&&m.content==='...'?
+        '<div class="loading-dots"><span></span><span></span><span></span></div>':
+        renderMd(m.content||'');
+      return'<div class="msg assistant"><div class="msg-content">'+delBtn+content+'</div></div>';
+    }
+
+    function renderMd(t){
+      return t
+        .replace(/&/g,'&amp;')
+        .replace(/</g,'&lt;')
+        .replace(/>/g,'&gt;')
+        .replace(/```(\w*)\n?([\s\S]*?)```/g,'<pre><code>$2</code></pre>')
+        .replace(/`([^`]+)`/g,'<code>$1</code>')
+        .replace(/\*\*([^*]+)\*\*/g,'<strong>$1</strong>')
+        .replace(/\n\n/g,'</p><p>')
+        .replace(/\n/g,'<br>')
+        .replace(/^(.*)$/m,'<p>$1</p>');
+    }
+
+    function scrollDown(){
+      setTimeout(function(){
+        var el=document.getElementById('messages');
+        if(el)el.scrollTop=el.scrollHeight;
+      },50);
+    }
+
+    function esc(s){return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');}
+
+    function onKey(e){
+      if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();send();}
+      var el=e.target;
+      el.style.height='auto';
+      el.style.height=Math.min(el.scrollHeight,120)+'px';
+    }
+
+    async function testConn(){
+      if(!llmCfg||!llmCfg.apiKey){showErr('⚠️ 未配置 API Key');return;}
+      var r=await window.stellarNyx.llmTestConnection({apiKey:llmCfg.apiKey,endpoint:llmCfg.endpoint,model:llmCfg.model});
+      showErr(r.message);
+    }
+
+    function showErr(m){
+      var el=document.getElementById('errorBanner');
+      el.textContent=m;
+      el.classList.add('show');
+      setTimeout(function(){el.classList.remove('show');},5000);
+    }
+
+    function hideErr(){document.getElementById('errorBanner').classList.remove('show');}
+
+    async function llmChatAgain(extra){
+      var p={
+        messages:msgs.slice(0,-1).map(function(m){return{role:m.role,content:m.content};}),
+        model:(llmCfg&&llmCfg.model)||undefined,
+        apiKey:llmCfg.apiKey,
+        endpoint:llmCfg.endpoint,
+        tools:document.getElementById('toolsEnabled').checked,
+        requestId:curReqId
+      };
+      extra=extra||{};
+      for(var k in extra){if(Object.prototype.hasOwnProperty.call(extra,k))p[k]=extra[k];}
+      if(personaPrompt)p.messages.unshift({role:'system',content:personaPrompt});
+      return await window.stellarNyx.llmChat(p);
+    }
+
+    async function send(){
+      if(sending)return;
+      var input=document.getElementById('chatInput');
+      var text=input.value.trim();
+      if(!text)return;
+      if(!curConv)newConv();
+      input.value='';
+      sending=true;
+      setSendBtn('stop');
+      hideErr();
+      curReqId=Date.now().toString(36)+Math.random().toString(36).slice(2,6);
+      try{window.stellarNyx.somaActivity();}catch(e){}
+
+      // 用户消息
+      msgs.push({role:'user',content:text});
+      render();
+      scrollDown();
+      document.getElementById('chatTitle').textContent=text.substring(0,30);
+      saveConv();
+
+      // 加载占位
+      msgs.push({role:'assistant',content:'...'});
+      render();
+      scrollDown();
+
+      var apiMsgs=msgs.slice(0,-1).map(function(m){return{role:m.role,content:m.content};});
+      if(personaPrompt)apiMsgs.unshift({role:'system',content:personaPrompt});
+
+      try{
+        var reply='';
+        var isCont=/^(继续|接着|往下|go on|continue)/i.test(text);
+        var useTools=document.getElementById('toolsEnabled').checked;
+        if(llmCfg&&llmCfg.apiKey){
+          var r=await window.stellarNyx.llmChat({
+            messages:apiMsgs,
+            model:(llmCfg&&llmCfg.model)||undefined,
+            apiKey:llmCfg.apiKey,
+            endpoint:llmCfg.endpoint,
+            tools:useTools,          // ← 启用工具调用（联网搜索等）
+            requestId:curReqId,      // ← 支持暂停中断
+            conversationId:curConv,  // ← 中断存档/续跑
+            resume:isCont            // ← 用户说“继续”时读取断点
+          });
+          // 工具轮次中断：不当作成功；自动续跑最多 2 次，之后落回可见警告
+          var autoTries=0, autoTrace=r.trace||null, totalTools=r.toolUse||0;
+          while(r&&r.interrupted&&autoTries<2&&document.getElementById('toolsEnabled').checked){
+            autoTries++;
+            showErr('🔁 工具轮次达上限，自动续跑 '+autoTries+'/2…');
+            r=await llmChatAgain({conversationId:curConv,resume:true,resumeContext:r.trace||autoTrace});
+            totalTools+=r.toolUse||0;
+            if(r&&r.trace)autoTrace=r.trace;
+          }
+          if(r.aborted){reply='⏹ 已停止生成。'+(totalTools?'（已调用 '+totalTools+' 次工具）':'');}
+          else if(r.interrupted){reply=r.reply+(autoTries?'（已自动续跑 '+autoTries+' 次，共 '+totalTools+' 次工具调用）':'');}
+          else if(r.success){reply=r.reply;}
+          else{reply='⚠️ LLM 请求失败: '+r.error;}
+
+          // 用本轮真实计量校准窗口条
+          if(r.contextWindow&&r.contextWindow>0)ctxWin=r.contextWindow;
+          if(r.usageSource)ctxSource=r.usageSource;
+
+          // 压缩状态回报
+          var cBadge=document.getElementById('compactBadge');
+          if(r.compacted&&r.compacted.removedCount>0){
+            lastCompact=r.compacted;
+            if(cBadge){
+              cBadge.textContent='🗜 '+r.compacted.removedCount+' 条已压缩';
+              cBadge.style.display='inline-flex';
+              cBadge.style.borderColor='rgba(0,212,170,0.4)';
+              cBadge.style.color='var(--cyan)';
+            }
+          }else if(r.compacted&&r.compacted.error&&cBadge){
+            cBadge.textContent='🗜 压缩失败';
+            cBadge.style.display='inline-flex';
+            cBadge.style.color='#f5a623';
+            lastCompact=r.compacted;
+          }
+
+          var memBadge=document.getElementById('memBadge');
+          if(r.recalled){
+            memBadge.textContent='🧠 '+r.recalled+' 条记忆';
+            memBadge.style.display='inline-flex';
+          } else {
+            memBadge.style.display='none';
+          }
+          var toolBadge=document.getElementById('toolBadge');
+          if(totalTools){
+            toolBadge.textContent='🔧 '+totalTools+' 次调用';
+            toolBadge.style.display='inline-flex';
+          } else {
+            toolBadge.style.display='none';
+          }
+        } else {
+          reply='📌 **请先配置 LLM**\n\n前往设置页填写 API Key 后重试。';
+        }
+        msgs.pop();
+        msgs.push({role:'assistant',content:reply});
+        render();
+        scrollDown();
+        saveConv();
+        if(llmCfg&&llmCfg.apiKey&&!r.aborted&&!r.interrupted&&msgs.length>2){
+          try{window.stellarNyx.memoryAutoSave(msgs);}catch(e){}
+        }
+      }catch(err){
+        msgs.pop();
+        msgs.push({role:'assistant',content:'❌ '+err.message});
+        render();
+        scrollDown();
+      }
+      sending=false;
+      curReqId=null;
+      setSendBtn('send');
+      updateCtxMeter();
+      document.getElementById('chatInput').focus();
+    }
+
+    async function autoReflect(){
+      if(!llmCfg||!llmCfg.apiKey||msgs.length<2){showErr('📌 需要 LLM 配置且有对话内容');return;}
+      showErr('💭 灵魂自省中...');
+      var r=await window.stellarNyx.soulReflect({messages:msgs});
+      showErr(r.success?'✅ 提炼 '+r.insightCount+' 条洞察（'+r.readyToDistill+'/'+r.insightCount+'）':'⚠️ '+r.error);
+    }
+
+    initPage();
+  </script>
+</body>
+</html>

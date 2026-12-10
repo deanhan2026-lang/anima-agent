@@ -1,0 +1,169 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>STELLAR NYX 3.0 — 文件管理</title>
+  <link rel="stylesheet" href="../../styles/main.css">
+  <style>
+    .file-content-preview{background:#0d1117;border:1px solid var(--border);border-radius:var(--radius-sm);padding:16px;max-height:400px;overflow-y:auto;font-family:'SF Mono','Fira Code',monospace;font-size:0.82rem;color:var(--text-dim);line-height:1.6;white-space:pre-wrap;word-break:break-all;}
+    .src-tabs{display:flex;gap:6px;margin-bottom:14px;}
+    .btn-xs{padding:2px 8px;font-size:0.78rem;min-height:24px;border-radius:var(--radius-xs);border:1px solid var(--border);background:var(--card2);color:var(--text-dim);cursor:pointer;}
+    .btn-xs:hover{border-color:var(--accent);color:var(--accent);}
+    .src-tab{padding:6px 18px;background:var(--card2);border:1px solid var(--border);border-radius:var(--radius-sm);font-size:0.84rem;color:var(--text-dim);cursor:pointer;transition:all var(--transition);}
+    .src-tab:hover{border-color:var(--accent);color:var(--accent);}
+    .src-tab.active{background:var(--accent-dim);border-color:var(--accent);color:var(--accent);font-weight:600;}
+  </style>
+</head>
+<body>
+  <div id="nav-container"></div>
+  <div class="main">
+    <div class="page-title"><span class="accent-bar"></span>📁 文件管理</div>
+    <div id="toast" class="status-box hidden"></div>
+
+    <div class="src-tabs">
+      <span class="src-tab active" id="tabLocal" onclick="switchSource('local')">🖥️ 本地</span>
+      <span class="src-tab" id="tabNas" onclick="switchSource('nas')">🌐 NAS (qclaw)</span>
+    </div>
+
+    <div class="file-actions" id="actionBar">
+      <button class="btn btn-secondary btn-sm" onclick="goUp()">⬆ 上级目录</button>
+      <button class="btn btn-secondary btn-sm" id="btnSelectDir" onclick="selectDir()">📂 选择目录</button>
+      <button class="btn btn-ghost btn-sm" onclick="browseHome()">🏠 用户目录</button>
+      <button class="btn btn-ghost btn-sm" onclick="browseProject()">📦 项目目录</button>
+      <span style="flex:1;"></span>
+      <button class="btn btn-secondary btn-sm" id="btnNasMkdir" onclick="nasMkdir()" style="display:none;">📁 新建文件夹</button>
+      <button class="btn btn-secondary btn-sm" id="btnNasUpload" onclick="nasUpload()" style="display:none;">⬆ 上传</button>
+    </div>
+
+    <div class="file-breadcrumb" id="breadcrumb"></div>
+    <div class="card"><div class="card-body" id="fileList"><div class="empty-state"><div class="empty-icon">📁</div><p>选择目录开始浏览</p></div></div></div>
+  </div>
+  <script src="../../shared/theme.js"></script>
+  <script src="../../shared/navigation.js"></script>
+  <script src="../../shared/nav-inject.js"></script>
+  <script src="../../shared/state.js"></script>
+  <script>
+    var currentPath='';
+    var currentNasPath='';   // 相对 SOFTWARE/qclaw/ 的路径
+    var source='local';
+
+    function toast(msg,type){var el=document.getElementById('toast');el.className='status-box status-'+(type||'info');el.innerHTML='<span class="icon">'+({info:'ℹ️',success:'✅',error:'❌',warning:'⚠️'}[type]||'ℹ️')+'</span> '+msg;el.classList.remove('hidden');setTimeout(function(){el.classList.add('hidden')},3000);}
+
+    // ── 来源切换 ──
+    function switchSource(s){
+      source=s;
+      document.getElementById('tabLocal').classList.toggle('active',s==='local');
+      document.getElementById('tabNas').classList.toggle('active',s==='nas');
+      document.getElementById('btnSelectDir').style.display=s==='local'?'':'none';
+      document.getElementById('btnNasMkdir').style.display=s==='nas'?'':'none';
+      document.getElementById('btnNasUpload').style.display=s==='nas'?'':'none';
+      if(s==='nas'){nasBrowse('');}else{browse(currentPath||'C:\\');}
+    }
+
+    // ═══════════════ 本地模式 ═══════════════
+    function renderFileList(path,r){currentPath=path;var list=document.getElementById('fileList');var br=document.getElementById('breadcrumb');if(!r.success||!r.items){list.innerHTML='<div class="empty-state"><div class="empty-icon">❌</div><p>'+r.error+'</p></div>';return;}
+
+      var parts=path.replace(/\\/g,'/').split('/').filter(Boolean);
+      br.innerHTML='<a onclick="browse(\'\')">📁 根目录</a>';
+      var cumulative='';
+      parts.forEach(function(p,i){cumulative+=p+'/';br.innerHTML+='<span class="sep">/</span><a onclick="browse(\''+cumulative+'\')">'+esc(p)+'</a>';});
+
+      list.innerHTML='<div class="file-row" onclick="browse(\''+path.replace(/\\/g,'/')+'/..\')"><div class="f-icon">📂</div><div class="f-name dir">..</div><div class="f-size"></div><div class="f-date">上级目录</div></div>';
+      r.items.forEach(function(item){var icon=item.isDirectory?'📁':'📄';list.innerHTML+='<div class="file-row" onclick="'+(item.isDirectory?'browse(\''+path.replace(/\\/g,'/')+'/'+item.name+'\')':'previewFile(\''+path.replace(/\\/g,'/')+'/'+item.name+'\')')+'"><div class="f-icon">'+icon+'</div><div class="f-name'+(item.isDirectory?' dir':'')+'">'+esc(item.name)+'</div><div class="f-size">'+formatSize(item.size)+'</div><div class="f-date">'+(item.modified?item.modified.substring(0,10):'')+'</div></div>';});
+    }
+    function browse(p){window.stellarNyx.fileListDir(p||'C:\\').then(function(r){renderFileList(p||'C:\\',r);}).catch(function(e){toast(e.message,'error');});}
+    function goUp(){
+      if(source==='nas'){var parts=currentNasPath.replace(/\/+$/,'').split('/').filter(Boolean);parts.pop();nasBrowse(parts.join('/'));return;}
+      if(!currentPath)return;var parts=currentPath.replace(/\\/g,'/').split('/').filter(Boolean);parts.pop();browse(parts.join('/')||'C:\\');
+    }
+    function selectDir(){window.stellarNyx.fileSelectDir().then(function(r){if(r.success&&r.path)browse(r.path);}).catch(function(e){toast(e.message,'error');});}
+    function browseHome(){browse(require('os').homedir());}
+    function browseProject(){browse('C:\\Users\\Administrator\\lobsterai\\project');}
+    function previewFile(p){window.stellarNyx.fileRead(p).then(function(r){if(r.success){var list=document.getElementById('fileList');list.innerHTML='<div class="file-breadcrumb"><a onclick="browse(\''+currentPath.replace(/\\/g,'/')+'\')">⬅ 返回</a><span class="sep">/</span><span>'+esc(p.split('/').pop())+'</span></div><div class="file-content-preview">'+esc(r.content.substring(0,5000))+'</div>';}else{toast(r.error,'error');}}).catch(function(e){toast(e.message,'error');});}
+
+    // ═══════════════ NAS 模式 ═══════════════
+    function renderNasList(path,r){
+      currentNasPath=path.replace(/\/+$/,'');
+      var list=document.getElementById('fileList');var br=document.getElementById('breadcrumb');
+      if(!r.success||!r.files){list.innerHTML='<div class="empty-state"><div class="empty-icon">❌</div><p>'+(r.error||'NAS 不可达')+'</p></div>';return;}
+      var rel=currentNasPath;
+      br.innerHTML='<a onclick="nasBrowse(\'\')">🌐 qclaw/</a>';
+      if(rel){var parts=rel.split('/').filter(Boolean);var cumulative='';parts.forEach(function(p,i){cumulative+=p+'/';br.innerHTML+='<span class="sep">/</span><a onclick="nasBrowse(\''+cumulative+'\')">'+esc(p)+'</a>';});}
+      var html='';
+      if(rel)html+='<div class="file-row" onclick="nasBrowse(\''+rel.split('/').filter(Boolean).slice(0,-1).join('/')+'\')"><div class="f-icon">📂</div><div class="f-name dir">..</div><div class="f-size"></div><div class="f-date">上级目录</div></div>';
+      r.files.forEach(function(item){
+        if(item.isDir===undefined) item.isDir=item.path?item.path.endsWith('/'):false;
+        var icon=item.isDir?'📁':'📄';
+        var fullRel=(rel?rel+'/':'')+item.name;
+        html+='<div class="file-row" style="position:relative;">'+
+          '<div class="f-icon" style="cursor:pointer;" onclick="'+(item.isDir?'nasBrowse(\''+fullRel+'\')':'nasPreview(\''+fullRel+'\')')+'">'+icon+'</div>'+
+          '<div class="f-name'+(item.isDir?' dir':'')+'" style="cursor:pointer;" onclick="'+(item.isDir?'nasBrowse(\''+fullRel+'\')':'nasPreview(\''+fullRel+'\')')+'">'+esc(item.name)+'</div>'+
+          '<div class="f-size">'+formatSize(item.size)+'</div>'+
+          '<div class="f-date">'+
+            '<button class="btn btn-ghost btn-xs" onclick="nasDownload(\''+fullRel+'\',\''+esc(item.name)+'\')" title="下载">⬇</button>'+
+            '<button class="btn btn-ghost btn-xs" onclick="nasDeleteItem(\''+fullRel+'\',\''+esc(item.name)+'\')" title="删除" style="color:var(--red);">🗑</button>'+
+          '</div></div>';
+      });
+      list.innerHTML=html||'<div class="empty-state"><div class="empty-icon">📂</div><p>空目录</p></div>';
+    }
+    function nasBrowse(p){window.stellarNyx.nasListDir(p||'').then(function(r){renderNasList(p||'',r);}).catch(function(e){toast(e.message,'error');});}
+    function nasPreview(rel){
+      window.stellarNyx.nasReadFile(rel).then(function(r){
+        if(r.success){var list=document.getElementById('fileList');
+          list.innerHTML='<div class="file-breadcrumb"><a onclick="nasBrowse(\''+currentNasPath+'\')">⬅ 返回</a><span class="sep">/</span><span>'+esc(rel.split('/').pop())+'</span></div><div class="file-content-preview">'+esc(r.content.substring(0,5000))+'</div>';}
+        else{toast('读取失败: '+r.error,'error');}
+      }).catch(function(e){toast(e.message,'error');});
+    }
+    function nasMkdir(){
+      var name=prompt('输入新文件夹名称:');
+      if(!name||!name.trim())return;
+      name=name.trim().replace(/[\\/:*?"<>|]/g,'_');
+      var rel=(currentNasPath?currentNasPath+'/':'')+name;
+      window.stellarNyx.nasMkdir(rel).then(function(r){
+        if(r.success){toast('✅ 文件夹已创建: '+name,'success');nasBrowse(currentNasPath);}
+        else toast('创建失败: '+r.error,'error');
+      }).catch(function(e){toast(e.message,'error');});
+    }
+    function nasUpload(){
+      window.stellarNyx.fileSelectFile().then(function(r){
+        if(r.canceled||!r.success)return;
+        var localPath=r.path;
+        var fname=localPath.split(/[\\/]/).pop();
+        var rel=(currentNasPath?currentNasPath+'/':'')+fname;
+        window.stellarNyx.fileReadBinary(localPath).then(function(br){
+          if(!br.success){toast('读取本地文件失败: '+br.error,'error');return;}
+          toast('⬆ 上传 '+fname+' ('+formatSize(br.size)+')...','info');
+          window.stellarNyx.nasWriteFileBinary(rel,br.base64).then(function(wr){
+            if(wr.success){toast('✅ 上传成功: '+fname,'success');nasBrowse(currentNasPath);}
+            else toast('上传失败: '+wr.error,'error');
+          });
+        });
+      }).catch(function(e){toast(e.message,'error');});
+    }
+    function nasDownload(rel,name){
+      toast('⬇ 下载中...','info');
+      window.stellarNyx.nasReadFileBinary(rel).then(function(rr){
+        if(!rr.success){toast('下载失败: '+rr.error,'error');return;}
+        window.stellarNyx.fileSaveDialog(name).then(function(sr){
+          if(sr.canceled||!sr.success)return;
+          window.stellarNyx.fileWriteBinary({filePath:sr.path,base64:rr.base64}).then(function(wr){
+            if(wr.success)toast('✅ 已保存: '+sr.path.split(/[\\/]/).pop(),'success');
+            else toast('保存失败: '+wr.error,'error');
+          });
+        });
+      }).catch(function(e){toast(e.message,'error');});
+    }
+    function nasDeleteItem(rel,name){
+      if(!confirm('⚠️ 确认删除 NAS 上的「'+name+'」？此操作不可恢复。'))return;
+      window.stellarNyx.nasDelete(rel).then(function(r){
+        if(r.success){toast('🗑 已删除: '+name,'success');nasBrowse(currentNasPath);}
+        else toast('删除失败: '+r.error,'error');
+      }).catch(function(e){toast(e.message,'error');});
+    }
+
+    function formatSize(s){if(!s)return'';if(s<1024)return s+'B';if(s<1048576)return(s/1024).toFixed(1)+'KB';return(s/1048576).toFixed(1)+'MB';}
+    function esc(s){return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/'/g,'&#39;');}
+    document.body.style.opacity='1';browseHome();
+  </script>
+</body>
+</html>

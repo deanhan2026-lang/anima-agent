@@ -1,0 +1,106 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>STELLAR NYX 3.0 — 信使</title>
+  <link rel="stylesheet" href="../../styles/main.css">
+  <style>.compose-card { margin-bottom:20px; } .compose-card textarea { min-height:100px; }</style>
+</head>
+<body>
+  <div id="nav-container"></div>
+  <div class="main">
+    <div class="page-title"><span class="accent-bar"></span>📬 信使系统</div>
+    <div id="toast" class="status-box hidden"></div>
+
+    <div class="card compose-card">
+      <div class="card-header"><div class="card-icon">✏️</div><h3>发送消息</h3></div>
+      <div class="card-body">
+        <div class="input-group"><label>收件节点</label><input type="text" class="input-field" id="msgTo" placeholder="nyx2 / heng / mac / windows..."></div>
+        <div class="input-group"><label>发件身份 (from) <span style="color:var(--text-muted);font-weight:normal;font-size:0.75rem;">留空自动识别</span></label><input type="text" class="input-field" id="msgFrom" placeholder="自动识别节点身份"></div>
+        <div class="input-group"><label>主题</label><input type="text" class="input-field" id="msgSubject" placeholder="消息主题..."></div>
+        <div class="input-group"><label>内容</label><textarea class="textarea-field" id="msgBody" placeholder="输入消息内容..."></textarea></div>
+        <div class="flex flex-gap-sm">
+          <button class="btn btn-primary" onclick="sendMsg()">📨 发送</button>
+          <button class="btn btn-secondary" onclick="checkNAS()">📡 检查 NAS 收件</button>
+        </div>
+        <div id="sendStatus" class="mt-8"></div>
+      </div>
+    </div>
+
+    <div class="card"><div class="card-header"><div class="card-icon">📥</div><h3>收件箱</h3></div><div class="card-body" id="inboxList"><div class="empty-state"><div class="empty-icon">📬</div><p>收件箱为空</p><p class="text-xs mt-8">消息将存储在本地 .anima/inbox 目录中</p></div></div></div>
+  </div>
+  <script src="../../shared/theme.js"></script>
+  <script src="../../shared/navigation.js"></script>
+  <script src="../../shared/nav-inject.js"></script>
+  <script src="../../shared/state.js"></script>
+  <script>
+    function toast(msg, type) {
+      var el = document.getElementById('toast');
+      el.className = 'status-box status-' + (type||'info');
+      el.innerHTML = '<span class="icon">' + ({info:'ℹ️',success:'✅',error:'❌',warning:'⚠️'}[type]||'ℹ️') + '</span> ' + msg;
+      el.classList.remove('hidden');
+      setTimeout(function(){ el.classList.add('hidden'); }, 4000);
+    }
+
+    async function sendMsg() {
+      var to = document.getElementById('msgTo').value.trim();
+      var from = document.getElementById('msgFrom').value.trim();
+      var subject = document.getElementById('msgSubject').value.trim();
+      var body = document.getElementById('msgBody').value.trim();
+      if (!to || !body) { toast('请填写收件人和内容', 'warning'); return; }
+      try {
+        var r = await window.stellarNyx.inboxSend({to:to,from:from||undefined,subject:subject||'(无主题)',body:body});
+        if (r.success) {
+          toast('✅ 消息已发送' + (r.message.nasDelivered ? '（已同步 NAS）' : '') + (r.message.from ? '（身份: ' + r.message.from + '）' : ''), 'success');
+          document.getElementById('msgBody').value = '';
+        } else { toast('❌ ' + r.error, 'error'); }
+      } catch(e) { toast('❌ ' + e.message, 'error'); }
+    }
+
+    async function loadInbox() {
+      try {
+        var r = await window.stellarNyx.inboxList();
+        var container = document.getElementById('inboxList');
+        if (!r.success || !r.messages || !r.messages.length) {
+          container.innerHTML = '<div class="empty-state"><div class="empty-icon">📬</div><p>收件箱为空</p></div>';
+          return;
+        }
+        container.innerHTML = r.messages.map(function(m) {
+          return '<div class="inbox-msg' + (m.status==='unread'?' unread':'') + '">' +
+            '<div class="msg-header"><span class="msg-from">📩 来自 ' + esc(m.from || '?') + '</span>' +
+            '<span class="msg-time">' + new Date(m.sentAt).toLocaleString() + '</span></div>' +
+            '<div class="msg-to">主题: ' + esc(m.subject || '(无主题)') + '</div>' +
+            '<div class="msg-body collapsed">' + esc(m.body) + '</div>' +
+            '<div class="msg-expand" onclick="this.previousElementSibling.classList.toggle(\'collapsed\');this.textContent=this.previousElementSibling.classList.contains(\'collapsed\')?\'展开全文\':\'收起\'">展开全文</div></div>';
+        }).join('');
+      } catch(e) { toast('❌ ' + e.message, 'error'); }
+    }
+
+    async function checkNAS() {
+      toast('📡 正在检查 NAS 收件...', 'info');
+      try {
+        var r = await window.stellarNyx.inboxCheckNas();
+        if (r.success && r.files && r.files.length) {
+          toast('📬 NAS 有 ' + r.files.length + ' 条新消息', 'success');
+        } else {
+          toast('📡 NAS 检查完成，无新消息', 'info');
+        }
+      } catch(e) { toast('❌ ' + e.message, 'error'); }
+    }
+
+    function esc(s) { return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
+    document.body.style.opacity = '1';
+    loadInbox();
+    // 自动识别当前节点身份
+    (async function(){
+      try {
+        var w = await window.stellarNyx.inboxWhoami();
+        if (w && w.success && w.nodeId) {
+          document.getElementById('msgFrom').value = w.nodeId;
+          document.getElementById('msgFrom').placeholder = w.nodeId + '（自动识别）';
+        }
+      } catch(e){}
+    })();
+  </script>
+</body>
+</html>

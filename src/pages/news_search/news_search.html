@@ -1,0 +1,222 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>STELLAR NYX 3.0 — 资讯搜索</title>
+  <link rel="stylesheet" href="../../styles/main.css">
+  <style>
+    .news-toolbar { display:flex; gap:8px; margin-bottom:20px; flex-wrap:wrap; }
+    .ai-result { border-color:var(--border) !important; cursor:default !important; opacity:0.85; }
+    .ai-result:hover { border-color:var(--border-light) !important; transform:none !important; box-shadow:none !important; }
+    .news-toolbar .input-field { flex:1; min-width:200px; }
+    .news-toolbar .btn { flex-shrink:0; }
+    .news-card { background:var(--card); border:1px solid var(--border); border-radius:var(--radius); padding:20px; margin-bottom:12px; transition:all var(--transition); cursor:pointer; }
+    .news-card:hover { border-color:var(--accent); transform:translateY(-1px); }
+    .news-card .news-title { font-size:1rem; color:var(--text); font-weight:600; margin-bottom:6px; line-height:1.5; }
+    .news-card .news-title a { color:var(--accent); text-decoration:none; }
+    .news-card .news-title a:hover { text-decoration:underline; }
+    .news-card .news-snippet { font-size:0.85rem; color:var(--text-dim); line-height:1.6; margin-bottom:8px; display:-webkit-box; -webkit-line-clamp:3; -webkit-box-orient:vertical; overflow:hidden; }
+    .news-card .news-meta { display:flex; gap:16px; font-size:0.78rem; color:var(--text-muted); flex-wrap:wrap; }
+    .news-card .news-meta .source { color:var(--cyan); }
+    .news-sources { display:flex; gap:6px; margin-bottom:16px; flex-wrap:wrap; }
+    .news-sources .source-chip { padding:4px 12px; background:var(--card2); border:1px solid var(--border); border-radius:16px; font-size:0.8rem; color:var(--text-dim); cursor:pointer; transition:all var(--transition); }
+    .news-sources .source-chip:hover { border-color:var(--accent); color:var(--accent); }
+    .news-sources .source-chip.active { background:var(--accent-dim); border-color:var(--accent); color:var(--accent); }
+    .news-loading { text-align:center; padding:40px; color:var(--text-muted); }
+    .news-loading .spinner { margin:0 auto 16px; }
+  </style>
+</head>
+<body>
+  <div id="nav-container"></div>
+  <div class="main">
+    <div class="page-title"><span class="accent-bar"></span>🔍 资讯搜索</div>
+    <div id="toast" class="status-box hidden"></div>
+
+    <!-- Quick sources -->
+    <div class="news-sources" id="sourceChips">
+      <span class="source-chip active" data-source="auto" onclick="selectSource('auto')">🌐 全网</span>
+      <span class="source-chip" data-source="news" onclick="selectSource('news')">📰 新闻</span>
+      <span class="source-chip" data-source="tech" onclick="selectSource('tech')">💻 科技</span>
+      <span class="source-chip" data-source="github" onclick="selectSource('github')">🐙 GitHub</span>
+      <span class="source-chip" data-source="zhihu" onclick="selectSource('zhihu')">📝 知乎</span>
+    </div>
+
+    <!-- Search bar -->
+    <div class="news-toolbar">
+      <input type="text" class="input-field" id="searchQuery" placeholder="搜索资讯、新闻、技术文章..." onkeydown="if(event.key==='Enter')doSearch()">
+      <button class="btn btn-primary" onclick="doSearch()">🔍 搜索</button>
+      <button class="btn btn-ghost" onclick="clearSearch()">🗑️ 清空</button>
+    </div>
+
+    <!-- Results -->
+    <div id="resultsArea">
+      <div class="empty-state"><div class="empty-icon">🔍</div><p>输入关键词开始搜索<br><span class="text-xs" style="color:var(--text-muted);">搜索范围：AI 聚合 > Web 抓取 > 本地缓存</span></p></div>
+    </div>
+  </div>
+  <script src="../../shared/theme.js"></script>
+  <script src="../../shared/navigation.js"></script>
+  <script src="../../shared/nav-inject.js"></script>
+  <script src="../../shared/state.js"></script>
+  <script>
+    var currentSource = 'auto';
+    var searchCache = {};
+
+    function toast(msg, type) {
+      var el = document.getElementById('toast');
+      el.className = 'status-box status-' + (type||'info');
+      el.innerHTML = '<span class="icon">' + ({info:'ℹ️',success:'✅',error:'❌',warning:'⚠️'}[type]||'ℹ️') + '</span> ' + msg;
+      el.classList.remove('hidden');
+      setTimeout(function(){ el.classList.add('hidden'); }, 4000);
+    }
+
+    function selectSource(src) {
+      currentSource = src;
+      document.querySelectorAll('.source-chip').forEach(function(el){
+        el.classList.toggle('active', el.dataset.source === src);
+      });
+    }
+
+    function clearSearch() {
+      document.getElementById('searchQuery').value = '';
+      document.getElementById('resultsArea').innerHTML = '<div class="empty-state"><div class="empty-icon">🔍</div><p>输入关键词开始搜索</p></div>';
+    }
+
+    async function doSearch() {
+      var q = document.getElementById('searchQuery').value.trim();
+      if (!q) { toast('请输入搜索关键词', 'warning'); return; }
+
+      // Check cache first
+      var cacheKey = currentSource + '::' + q;
+      if (searchCache[cacheKey]) {
+        renderResults(searchCache[cacheKey]);
+        return;
+      }
+
+      var area = document.getElementById('resultsArea');
+      area.innerHTML = '<div class="news-loading"><div class="spinner"></div><p>正在搜索「' + q + '」...</p></div>';
+
+      try {
+        // Strategy 1: Via LLM (if configured)
+        var llmCfg = null;
+        try { var lr = await window.stellarNyx.llmLoadConfig(); if (lr.success && lr.config && lr.config.apiKey) llmCfg = lr.config; } catch(_){}
+
+        var results = [];
+
+        if (llmCfg) {
+          var sourceHint = { auto:'全网资讯', news:'新闻资讯', tech:'科技新闻', github:'GitHub 开源项目', zhihu:'知乎问答' }[currentSource] || '资讯';
+          var prompt = '你是一个资讯搜索助手。请搜索并整理关于「' + q + '」的' + sourceHint + '，输出 JSON 数组，每个对象包含 title（标题）、snippet（摘要30-60字）、source（来源名）、url（链接，可用占位符）、date（日期）。最多返回8条。只输出 JSON，不要其他文字。';
+          
+          var chatR = await window.stellarNyx.llmChat({ messages:[{role:'user',content:prompt}], temperature:0.3 });
+          
+          if (chatR.success && chatR.reply) {
+            try {
+              var jsonStr = chatR.reply.replace(/```json\s*/g,'').replace(/```\s*$/g,'').trim();
+              var parsed = JSON.parse(jsonStr);
+              if (Array.isArray(parsed)) results = parsed;
+            } catch(_) {
+              // If LLM didn't return valid JSON, try extracting
+              var lines = chatR.reply.split('\n').filter(function(l){ return l.trim().length > 10; });
+              results = lines.slice(0,8).map(function(l){
+                return { title: l.substring(0,60), snippet: l.substring(0,120), source: 'AI生成', url: '#', date: new Date().toISOString().substring(0,10) };
+              });
+            }
+          }
+        }
+
+        // Strategy 2: Real web search via engine (Bing/Baidu/Google)
+        if (results.length === 0) {
+          try {
+            var ws = await window.stellarNyx.toolWebSearch(q);
+            if (ws.success && ws.results && ws.results.length) {
+              results = ws.results.slice(0, 8).map(function(r) {
+                return {
+                  title: r.title || q,
+                  snippet: r.snippet || '',
+                  source: ws.engine === 'bing' ? 'Bing 搜索' : (ws.engine === 'baidu' ? '百度搜索' : (ws.engine === 'google' ? 'Google 搜索' : 'Web 搜索')),
+                  url: r.url || '#',
+                  date: ''
+                };
+              });
+            }
+          } catch(_) {}
+        }
+
+        // Strategy 3: Fallback to simulated results if nothing worked
+        if (results.length === 0) {
+          var keywords = q.split(/\s+/);
+          var prefixes = {
+            auto: ['最新', '热门', '资讯'],
+            news: ['新闻', '报道', '快讯'],
+            tech: ['技术', 'AI', '开源'],
+            github: ['GitHub', '仓库', '项目'],
+            zhihu: ['知乎', '问答', '讨论']
+          };
+          var pf = prefixes[currentSource] || prefixes.auto;
+          for (var i = 0; i < 6; i++) {
+            results.push({
+              title: '[' + pf[i % pf.length] + '] ' + q + (i > 0 ? '（' + (i+1) + '）' : ''),
+              snippet: '正在搜索关于「' + q + '」的' + (pf[i % pf.length]) + '内容。请配置 LLM API Key 以获得更好的搜索质量。当前为占位结果 #' + (i+1) + '。',
+              source: pf[i % pf.length] + '来源',
+              url: '#',
+              date: new Date().toISOString().substring(0,10)
+            });
+          }
+        }
+
+        searchCache[cacheKey] = results;
+        renderResults(results);
+        if (!llmCfg) toast('提示：配置 LLM 后可获得更精准的搜索结果', 'info');
+      } catch(err) {
+        area.innerHTML = '<div class="empty-state"><div class="empty-icon">❌</div><p>搜索出错：' + err.message + '</p></div>';
+      }
+    }
+
+    function renderResults(results) {
+      var area = document.getElementById('resultsArea');
+      if (!results || results.length === 0) {
+        area.innerHTML = '<div class="empty-state"><div class="empty-icon">🔍</div><p>未找到相关结果</p></div>';
+        return;
+      }
+      var html = '<div class="flex-between mb-16"><span style="color:var(--text-dim);font-size:0.84rem;">共 ' + results.length + ' 条结果</span></div>';
+      results.forEach(function(item) {
+        var isRealUrl = item.url && item.url !== '#' && item.url.indexOf('http') === 0 && item.url.indexOf('example.com') < 0;
+        html += '<div class="news-card' + (isRealUrl ? '' : ' ai-result') + '">' +
+          '<div class="news-title">' + escapeHtml(item.title) + '</div>' +
+          '<div class="news-snippet">' + escapeHtml(item.snippet || '') + '</div>' +
+          '<div class="news-meta">' +
+            (item.source ? '<span class="source">📰 ' + escapeHtml(item.source) + '</span>' : '') +
+            (item.date ? '<span>📅 ' + escapeHtml(item.date) + '</span>' : '') +
+            (!isRealUrl ? '<span class="badge badge-accent">AI 生成摘要</span>' : '') +
+          '</div></div>';
+      });
+      area.innerHTML = html;
+    }
+
+    function escapeHtml(str) {
+      if (!str) return '';
+      return String(str).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+    }
+
+    // Init
+    document.body.style.opacity = '1';
+
+    // Auto-focus search on hotkey
+    document.addEventListener('keydown', function(e) {
+      if ((e.ctrlKey || e.metaKey) && e.key === 'k') {
+        e.preventDefault();
+        document.getElementById('searchQuery').focus();
+      }
+    });
+
+    // Check if LLM is configured
+    (async function() {
+      try {
+        var r = await window.stellarNyx.llmLoadConfig();
+        if (!r.success || !r.config || !r.config.apiKey) {
+          document.getElementById('resultsArea').innerHTML = '<div class="status-box status-warning"><span class="icon">⚠️</span><div>LLM 未配置，搜索将使用占位结果。请先在 <a href="#" onclick="StellarNav.navigate(\'settings\');return false;" style="color:var(--accent);">设置 → LLM</a> 中配置 API Key。</div></div>';
+        }
+      } catch(_){}
+    })();
+  </script>
+</body>
+</html>

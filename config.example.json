@@ -1,0 +1,64 @@
+{
+  "_comment": "ANIMA AGENT 4.0 配置示例 —— 复制为 <userData>/.anima/config.json 后填写。切勿把真实 apiKey / 口令提交到仓库或随包分发。",
+  "nodeId": "anima-node",
+  "meshNodeId": "anima-node",
+
+  "llm": {
+    "endpoint": "https://api.deepseek.com/v1/chat/completions",
+    "apiKey": "<YOUR_LLM_API_KEY>",
+    "model": "deepseek-chat",
+    "activeProfile": "deepseek-chat",
+    "profiles": [
+      {
+        "id": "glm-5-3-flash",
+        "label": "GLM-5.3-Flash",
+        "endpoint": "https://open.bigmodel.cn/api/paas/v4/chat/completions",
+        "apiKey": "<YOUR_LLM_API_KEY>",
+        "model": "glm-5.3-flash",
+        "contextWindow": 1000000,
+        "maxOutputTokens": 32768,
+        "note": "1M 窗口"
+      },
+      {
+        "id": "deepseek-chat",
+        "label": "DeepSeek Chat",
+        "endpoint": "https://api.deepseek.com/v1/chat/completions",
+        "apiKey": "<YOUR_LLM_API_KEY>",
+        "model": "deepseek-chat",
+        "contextWindow": 128000,
+        "note": "128K"
+      }
+    ],
+    "compactEnabled": true,
+    "compactTrigger": 0.7,
+    "compactTarget": 0.45,
+    "keepTurns": 6,
+    "styleHint": true,
+    "maxOutputTokens": 32768
+  },
+
+  "nasUrl": "http://<NAS_HOST>:<PORT>/<WEBDAV_ROOT>",
+  "nasAuth": {
+    "username": "<NAS_USER>",
+    "password": "<NAS_PASSWORD>"
+  },
+  "nasSmb": {
+    "unc": "\\\\<NAS_HOST>\\<SHARE>",
+    "username": "<SMB_USER>",
+    "password": "<SMB_PASSWORD>"
+  },
+  "nasInbox": {
+    "enabled": false,
+    "nodeId": "anima-node",
+    "path": "mesh/mailbox/anima-node/inbox",
+    "sharedPath": "mesh/mailbox/anima-node"
+  },
+
+  "animlink": {
+    "trustAlias": {}
+  },
+
+  "soma": {
+    "enabled": true
+  }
+}

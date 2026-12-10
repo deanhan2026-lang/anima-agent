@@ -1,0 +1,60 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>STELLAR NYX 3.0 — 控制台</title>
+  <link rel="stylesheet" href="../../styles/main.css">
+  <style>.stat-card { cursor:pointer; }</style>
+</head>
+<body>
+  <div id="nav-container"></div>
+  <div class="main">
+
+    <div class="page-title"><span class="accent-bar"></span>🖥️ STELLAR NYX 控制台</div>
+    <div class="dashboard-grid">
+      <div class="stat-card"><div class="stat-icon">🟢</div><div class="stat-label">节点状态</div><div class="stat-value" id="nodeStatus">活跃</div></div>
+      <div class="stat-card"><div class="stat-icon">🔗</div><div class="stat-label">DID</div><div class="stat-value" id="didVal">✅</div></div>
+      <div class="stat-card"><div class="stat-icon">👤</div><div class="stat-label">碳基绑定</div><div class="stat-value" id="carbonVal">-</div></div>
+      <div class="stat-card"><div class="stat-icon">🎭</div><div class="stat-label">人格</div><div class="stat-value" id="personaVal">-</div></div>
+    </div>
+    <div class="card"><div class="card-header"><div class="card-icon">🛡️</div><h3>节点身份</h3></div><div class="card-body">
+      <div class="code-block" id="nodeDetail"></div>
+    </div></div>
+    <div class="card"><div class="card-header"><div class="card-icon">⚡</div><h3>快捷操作</h3></div><div class="card-body">
+      <div class="flex flex-gap flex-wrap">
+        <button class="btn btn-primary btn-sm" onclick="StellarNav.navigate('chat')">💬 开始对话</button>
+        <button class="btn btn-secondary btn-sm" onclick="StellarNav.navigate('inbox')">📬 查看信使</button>
+        <button class="btn btn-secondary btn-sm" onclick="StellarNav.navigate('doc_factory')">📄 文档工厂</button>
+        <button class="btn btn-secondary btn-sm" onclick="StellarNav.navigate('task_manager')">📋 任务管理</button>
+        <button class="btn btn-ghost btn-sm" onclick="refreshAll()">🔄 刷新</button>
+      </div>
+    </div></div>
+    <div class="card"><div class="card-header"><div class="card-icon">📝</div><h3>操作日志</h3></div><div class="card-body"><div class="log-panel" id="logPanel"><div class="log-entry"><span class="log-time">--:--:--</span><span class="log-level info">INFO</span><span class="log-msg">等待加载...</span></div></div></div></div>
+  
+  </div>
+  <script src="../../shared/theme.js"></script>
+  <script src="../../shared/navigation.js"></script>
+  <script src="../../shared/nav-inject.js"></script>
+  <script src="../../shared/state.js"></script>
+  <script>
+    async function refreshAll(){ await StellarState.init(); updateDash(); renderLogs(); }
+    function updateDash(){
+      document.getElementById('nodeStatus').textContent=StellarState.identityRegistered?'活跃':'未注册';
+      document.getElementById('nodeStatus').style.color=StellarState.identityRegistered?'var(--green)':'var(--yellow)';
+      document.getElementById('didVal').textContent=StellarState.did?StellarState.did.substring(0,12)+'...':'未生成';
+      document.getElementById('carbonVal').textContent=StellarState.carbonBound?'✅ 已绑定(信任分0.5)':'⚪ 未绑定';
+      document.getElementById('personaVal').textContent=StellarState.personaLoaded?StellarState.personaName||'已加载':'⚪ 未加载';
+      document.getElementById('nodeDetail').textContent='DID: '+(StellarState.did||'-')+'\n节点ID: '+(StellarState.nodeId||'-')+'\n公钥: '+(StellarState.publicKeyHex||'-')+'\n注册时间: '+(StellarState.registeredAt||'-')+'\n信任分: '+(StellarState.trustSeed||'0');
+    }
+    function renderLogs(){
+      var panel=document.getElementById('logPanel');
+      var logs=StellarState._logs;
+      if(!logs.length){panel.innerHTML='<div class="log-entry"><span class="log-time">--:--:--</span><span class="log-level info">INFO</span><span class="log-msg">无操作记录</span></div>';return;}
+      panel.innerHTML=logs.map(function(e){return'<div class="log-entry"><span class="log-time">'+e.time+'</span><span class="log-level '+e.level+'">'+e.level.toUpperCase()+'</span><span class="log-msg">'+e.message+'</span></div>';}).join('');
+    }
+    async function initPage(){document.body.style.opacity='1';await StellarState.init();updateDash();renderLogs();if(!StellarState._logs.length){StellarState.log('info','STELLAR NYX 3.0 控制台已就绪');if(StellarState.identityRegistered)StellarState.log('success','节点 '+StellarState.nodeId+' 已注册');}renderLogs();}
+    initPage();
+  </script>
+</body>
+</html>

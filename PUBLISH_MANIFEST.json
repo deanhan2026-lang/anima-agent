@@ -1,0 +1,22 @@
+{
+  "generated_at": "2026-12-10T10:36:03+08:00",
+  "original_zip_sha256": "05d9ad774e3c76347acf47f456a77793f7ba1712d053e95f7a35def42660cfc3",
+  "publish_zip_sha256": "2fde02aa732772206a729349a8730a5bfc4e954d956c9781f88e5113642d6ca7",
+  "declassification_edits": [
+    {
+      "file": "src/pages/settings/settings.html",
+      "from": "<withheld: hardcoded Tailscale internal NAS address>",
+      "to": "http://NAS_HOST:5005/SOFTWARE/qclaw/",
+      "occurrences": 1,
+      "reason": "hardcoded Tailscale internal NAS address = internal topology; form default only, no functional impact Original value deliberately NOT recorded in the public repo; see internal acceptance report."
+    }
+  ],
+  "mechanical_fix": "SHA256SUMS.txt regenerated with LF endings (original CRLF broke sha256sum -c)",
+  "files_in_sums": 66,
+  "hash_check": {
+    "ok": 66,
+    "bad": 0
+  },
+  "internal_ip_leftover": 0,
+  "unchanged": "code logic (classify.js identity regex), product bylines, company name, node codenames in provenance docs"
+}

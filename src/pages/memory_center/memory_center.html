@@ -1,0 +1,38 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>STELLAR NYX 3.0 — 记忆中心</title>
+  <link rel="stylesheet" href="../../styles/main.css">
+</head>
+<body>
+  <div id="nav-container"></div>
+  <div class="main">
+    <div class="page-title"><span class="accent-bar"></span>🧩 记忆中心</div>
+    <div id="toast" class="status-box hidden"></div>
+
+    <div class="mem-search">
+      <input type="text" class="input-field" id="searchQuery" placeholder="搜索记忆..." oninput="searchMem()">
+      <button class="btn btn-ghost btn-sm" onclick="loadAll()" title="刷新">🔄</button>
+    </div>
+
+    <div class="dashboard-grid">
+      <div class="stat-card"><div class="stat-icon">📅</div><div class="stat-label">记忆条目</div><div class="stat-value" id="memCount">0</div></div>
+      <div class="stat-card"><div class="stat-icon">🔍</div><div class="stat-label">搜索结果</div><div class="stat-value" id="searchCount">-</div></div>
+    </div>
+
+    <div id="memList"><div class="empty-state"><div class="empty-icon">🧩</div><p>加载中...</p></div></div>
+  </div>
+  <script src="../../shared/theme.js"></script>
+  <script src="../../shared/navigation.js"></script>
+  <script src="../../shared/nav-inject.js"></script>
+  <script src="../../shared/state.js"></script>
+  <script>
+    function toast(msg,type){var el=document.getElementById('toast');el.className='status-box status-'+(type||'info');el.innerHTML='<span class="icon">'+({info:'ℹ️',success:'✅',error:'❌',warning:'⚠️'}[type]||'ℹ️')+'</span> '+msg;el.classList.remove('hidden');setTimeout(function(){el.classList.add('hidden')},3000);}
+    async function loadAll(){try{var r=await window.stellarNyx.memoryList();var list=document.getElementById('memList');var count=document.getElementById('memCount');if(r.success&&r.entries&&r.entries.length){count.textContent=r.entries.length;list.innerHTML=r.entries.map(function(e){var d=e.date||e.updatedAt||'';var k=e.keywords||[];return'<div class="mem-entry"><div class="mem-date">'+d.substring(0,10)+'</div><div class="mem-summary">'+esc(e.summary||e.title||'无摘要')+'</div>'+(k.length?'<div class="mem-keywords">'+k.map(function(kw){return'<span class="mem-keyword">'+esc(kw)+'</span>';}).join('')+'</div>':'')+'</div>';}).join('');}else{list.innerHTML='<div class="empty-state"><div class="empty-icon">🧩</div><p>暂无记忆</p></div>';count.textContent='0';}}catch(e){toast(e.message,'error');}}
+    async function searchMem(){var q=document.getElementById('searchQuery').value.trim();var list=document.getElementById('memList');var sc=document.getElementById('searchCount');if(!q){loadAll();sc.textContent='-';return;}try{var r=await window.stellarNyx.memorySearch(q);if(r.success){sc.textContent=r.results.length;if(r.results.length){list.innerHTML=r.results.map(function(e){var d=e.date||e.updatedAt||'';return'<div class="mem-entry"><div class="mem-date">'+d.substring(0,10)+'</div><div class="mem-summary">'+esc(e.summary||e.title||'无摘要')+'</div></div>';}).join('');}else{list.innerHTML='<div class="empty-state"><div class="empty-icon">🔍</div><p>未找到匹配结果</p></div>';}}else{list.innerHTML='<div class="empty-state"><div class="empty-icon">🔍</div><p>搜索失败</p></div>';}}catch(e){toast(e.message,'error');}}
+    function esc(s){return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');}
+    document.body.style.opacity='1';loadAll();
+  </script>
+</body>
+</html>

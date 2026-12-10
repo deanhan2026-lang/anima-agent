@@ -1,0 +1,161 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>STELLAR NYX 3.0 — AnimaLink 网络</title>
+  <link rel="stylesheet" href="../../styles/main.css">
+  <style>
+    .step-flow { display:flex; gap:8px; margin-bottom:24px; padding:16px 20px; background:var(--card); border-radius:var(--radius); border:1px solid var(--border); align-items:center; }
+    .step-flow .sf-item { display:flex; align-items:center; gap:6px; font-size:0.82rem; color:var(--text-muted); }
+    .step-flow .sf-item.active { color:var(--accent); font-weight:600; }
+    .step-flow .sf-item.done { color:var(--green); }
+    .step-flow .sf-arrow { color:var(--border-light); }
+    .node-row { display:flex; align-items:center; gap:12px; padding:10px 14px; background:var(--card2); border:1px solid var(--border); border-radius:var(--radius-sm); margin-bottom:6px; }
+    .node-row:hover { border-color:var(--border-light); }
+    .node-row .n-name { font-weight:600; color:var(--text); min-width:80px; }
+    .node-row .n-did { font-family:monospace; font-size:0.75rem; color:var(--text-dim); flex:1; word-break:break-all; }
+    .token-preview { background:var(--card2); border:1px solid var(--border); border-radius:var(--radius-sm); padding:14px; font-family:monospace; font-size:0.78rem; color:var(--text-dim); line-height:1.7; white-space:pre-wrap; max-height:200px; overflow-y:auto; }
+    .register-did-display { padding:12px 16px; background:#0d1117; border:1px solid var(--border); border-radius:var(--radius-sm); font-family:monospace; font-size:0.82rem; color:var(--cyan); word-break:break-all; user-select:all; margin-bottom:12px; }
+  </style>
+</head>
+<body>
+  <div id="nav-container"></div>
+  <div class="main">
+    <div class="page-title"><span class="accent-bar"></span>🌐 AnimaLink 网络</div>
+
+    <div class="tab-bar">
+      <button class="tab active" onclick="switchTab('overview')">📊 网络概览</button>
+      <button class="tab" onclick="switchTab('join')">🔗 加入网络</button>
+      <button class="tab" onclick="switchTab('tokens')">📜 令牌历史</button>
+    </div>
+
+    <div id="tab-overview">
+      <div class="dashboard-grid">
+        <div class="stat-card"><div class="stat-icon">🟢</div><div class="stat-label">在线节点</div><div class="stat-value" id="nodeCount">0</div></div>
+        <div class="stat-card"><div class="stat-icon">🛡️</div><div class="stat-label">信任网络</div><div class="stat-value" id="trustCount">0</div></div>
+        <div class="stat-card"><div class="stat-icon">📜</div><div class="stat-label">活跃令牌</div><div class="stat-value" id="tokenCount">0</div></div>
+        <div class="stat-card"><div class="stat-icon">🔄</div><div class="stat-label">本地节点</div><div class="stat-value" id="localNodeCount">0</div></div>
+      </div>
+
+      <div class="card"><div class="card-header"><div class="card-icon">🟢</div><h3>网络节点</h3></div>
+        <div class="card-body" id="nodeList"><div class="empty-state"><p>加载中...</p></div></div></div>
+    </div>
+
+    <div id="tab-join" class="hidden">
+      <div class="card"><div class="card-header"><div class="card-icon">🔗</div><h3>注册/同步节点</h3></div>
+        <div class="card-body">
+          <div id="joinStatus" class="status-box status-info hidden"><span class="icon">ℹ️</span><span id="joinMsg">就绪</span></div>
+          <button class="btn btn-primary w-full" onclick="syncToNetwork()">🔄 同步到 AnimaLink 网络</button>
+        </div></div>
+    </div>
+
+    <div id="tab-tokens" class="hidden">
+      <div class="card"><div class="card-header"><div class="card-icon">📜</div><h3>令牌历史</h3></div>
+        <div class="card-body" id="tokenList"><div class="empty-state"><p>加载中...</p></div></div></div>
+    </div>
+  </div>
+  <script src="../../shared/theme.js"></script>
+  <script src="../../shared/navigation.js"></script>
+  <script src="../../shared/nav-inject.js"></script>
+  <script src="../../shared/state.js"></script>
+  <script>
+    function switchTab(tabId) {
+      document.querySelectorAll('.tab-bar .tab').forEach(function(t){t.classList.remove('active');});
+      document.querySelectorAll('[id^="tab-"]').forEach(function(t){t.classList.add('hidden');});
+      event.target.classList.add('active');
+      document.getElementById('tab-' + tabId).classList.remove('hidden');
+    }
+
+    function showToast(msg,type) {
+      var el = document.getElementById('joinStatus');
+      el.className = 'status-box status-' + (type||'info');
+      el.querySelector('#joinMsg').textContent = msg;
+      el.classList.remove('hidden');
+      setTimeout(function(){el.classList.add('hidden');},5000);
+    }
+
+    async function refreshNetwork() {
+      // 先取信任分（真实数据），渲染节点时按 ID 匹配，fallback trust_seed
+      var trustMap = {};
+      try {
+        var t = await window.stellarNyx.animlinkGetTrust();
+        if (t.success && t.trusts) {
+          trustMap = t.trusts;
+          var tc = document.getElementById('trustCount');
+          if (tc) tc.textContent = Object.keys(trustMap).length;
+        }
+      } catch(e) {}
+
+      // 节点 ID 别名（registry 用节点ID，trust_scores 用节点名）
+      // 4.0：底座不再内置具体节点/设备映射；如需别名，写在 config.animlink.trustAlias 里
+      var TRUST_KEY_ALIAS = {};
+      try {
+        if (window.stellarNyx && window.stellarNyx.animlinkTrustAlias) {
+          window.stellarNyx.animlinkTrustAlias().then(function(a) { if (a && a.success && a.alias) TRUST_KEY_ALIAS = a.alias; });
+        }
+      } catch (e) {}
+      function nodeTrust(n) {
+        var key = TRUST_KEY_ALIAS[n.id] || n.id;
+        var t = trustMap[key];
+        if (t && typeof t === 'object' && typeof t.trust !== 'undefined') return t.trust;
+        if (typeof t === 'number') return t;
+        if (n.trust_seed) return n.trust_seed;
+        if (n.trust) return n.trust;
+        return 0;
+      }
+      try {
+        var r = await window.stellarNyx.animlinkGetNodes();
+        var list = document.getElementById('nodeList');
+        if (r.success && r.nodes && r.nodes.length) {
+          document.getElementById('nodeCount').textContent = r.nodes.length;
+          list.innerHTML = r.nodes.map(function(n) {
+            return '<div class="node-row"><div class="n-name">' + esc(n.label||'?') + '</div><div class="n-did">' + esc(n.did||'') + '</div>' +
+              '<span class="badge badge-' + (n.status==='active'?'active':'offline') + '">' + (n.status||'unknown') + '</span>' +
+              '<span style="color:var(--text-muted);font-size:0.78rem;">信任: ' + nodeTrust(n) + '</span></div>';
+          }).join('');
+        } else {
+          list.innerHTML = '<div class="empty-state"><div class="empty-icon">🌐</div><p>无法连接到 AnimaLink 网络</p><p class="text-xs mt-8">' + esc(r.error||'') + '</p></div>';
+        }
+      } catch(e) {
+        document.getElementById('nodeList').innerHTML = '<div class="empty-state"><div class="empty-icon">❌</div><p>加载失败: ' + e.message + '</p></div>';
+      }
+
+      try {
+        var tk = await window.stellarNyx.animlinkGetTokens();
+        var tkl = document.getElementById('tokenList');
+        var tkc = document.getElementById('tokenCount');
+        if (tk.success && tk.tokens && tk.tokens.length) {
+          tkc.textContent = tk.tokens.length;
+          tkl.innerHTML = tk.tokens.map(function(t) {
+            return '<div class="list-item"><div class="li-icon">📜</div><div class="li-body"><div class="li-title">' + esc(t.action||'?') + '</div><div class="li-subtitle">' + esc(t.description||'') + '</div></div>' +
+              '<div class="li-meta"><span class="badge badge-' + (t.status==='delivered'?'completed':'pending') + '">' + (t.status||'?') + '</span></div></div>';
+          }).join('');
+        } else {
+          tkl.innerHTML = '<div class="empty-state"><div class="empty-icon">📜</div><p>暂无令牌记录</p></div>';
+        }
+      } catch(e) {}
+    }
+
+    async function syncToNetwork() {
+      try {
+        var r = await window.stellarNyx.identityStatus();
+        if (!r.registered) {
+          showToast('请先在设置页中注册节点', 'warning');
+          return;
+        }
+        var sr = await window.stellarNyx.animlinkRegister({id:r.nodeId,label:r.label,did:r.did,status:'active',platform:'windows-electron'});
+        if (sr.success) {
+          showToast('✅ 同步成功 (via ' + sr.via + ')', 'success');
+          refreshNetwork();
+        } else {
+          showToast('❌ 同步失败: ' + sr.error, 'error');
+        }
+      } catch(e) { showToast('❌ ' + e.message, 'error'); }
+    }
+
+    function esc(s){return String(s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');}
+    document.body.style.opacity = '1';
+    refreshNetwork();
+  </script>
+</body>
+</html>

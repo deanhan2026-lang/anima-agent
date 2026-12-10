@@ -1,0 +1,548 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>STELLAR NYX 3.0 — 设置</title>
+  <link rel="stylesheet" href="../../styles/main.css">
+  <style>.tab-content { display:none; } .tab-content.active { display:block; }</style>
+</head>
+<body>
+  <div id="nav-container"></div>
+  <div class="main">
+    <div class="page-title"><span class="accent-bar"></span>⚙️ 设置</div>
+    <div id="toast" class="status-box hidden"></div>
+
+    <!-- Tabs -->
+    <div class="tab-bar" id="tabBar">
+      <button class="tab active" data-tab="identity">💳 身份</button>
+      <button class="tab" data-tab="llm">🧠 LLM</button>
+      <button class="tab" data-tab="persona">🎭 人格</button>
+      <button class="tab" data-tab="soma">💓 SOMA</button>
+      <button class="tab" data-tab="general">🎨 通用</button>
+      <button class="tab" data-tab="about">ℹ️ 关于</button>
+    </div>
+
+    <!-- ═══ IDENTITY TAB ═══ -->
+    <div class="tab-content active" id="tab-identity">
+      <div class="card"><div class="card-header"><div class="card-icon">🔑</div><h3>DID 身份</h3></div><div class="card-body">
+        <div id="didStatus"><div class="spinner"></div></div>
+        <div class="mt-16" id="didActions">
+          <button class="btn btn-primary" id="btnGenDid" onclick="generateDID()">生成新的 DID</button>
+        </div>
+      </div></div>
+
+      <div class="card"><div class="card-header"><div class="card-icon">👤</div><h3>碳基绑定</h3></div><div class="card-body">
+        <div class="input-group"><label>微信 OpenID / 碳基标识</label><input type="text" class="input-field" id="carbonId" placeholder="输入微信 OpenID 或其他碳基标识"></div>
+        <button class="btn btn-secondary" onclick="bindCarbon()">🔗 绑定碳基身份</button>
+        <div id="carbonStatus" class="mt-8"></div>
+      </div></div>
+
+      <div class="card"><div class="card-header"><div class="card-icon">📋</div><h3>节点注册</h3></div><div class="card-body">
+        <div class="input-group"><label>节点标签</label><input type="text" class="input-field" id="nodeLabel" placeholder="STELLAR NYX 节点" value="STELLAR NYX 节点"></div>
+        <button class="btn btn-secondary" onclick="registerNode()">🌐 注册到 AnimaLink</button>
+        <div id="regStatus" class="mt-8"></div>
+      </div></div>
+    </div>
+
+    <!-- ═══ LLM TAB ═══ -->
+    <div class="tab-content" id="tab-llm">
+      <div class="card"><div class="card-header"><div class="card-icon">🎛</div><h3>模型档案</h3></div><div class="card-body">
+        <p class="text-sm" style="color:var(--text-dim);margin:0 0 12px 0;">可保存多个模型（不同厂商、不同 Key），随时切换。当前生效的模型决定对话用哪个。</p>
+        <div class="input-group">
+          <label>当前档案</label>
+          <div class="flex flex-gap-sm" style="align-items:center;">
+            <select class="select-field" id="profileSelect" onchange="selectProfile(this.value)" style="flex:1;min-width:220px;"></select>
+            <button class="btn btn-secondary" onclick="addProfile()">+ 新增</button>
+            <button class="btn btn-danger" onclick="deleteProfile()">删除</button>
+          </div>
+          <span class="hint" id="profileHint">加载中…</span>
+        </div>
+        <div class="input-group"><label>档案名称</label><input type="text" class="input-field" id="profileLabel" placeholder="例如：智谱 GLM-5.3-Flash"></div>
+        <div class="input-group"><label>API Endpoint</label><input type="text" class="input-field" id="llmEndpoint" placeholder="https://api.deepseek.com/v1/chat/completions"></div>
+        <div class="input-group"><label>API Key</label><input type="password" class="input-field" id="llmApiKey" placeholder="sk-..."></div>
+        <div class="input-group"><label>模型</label><input type="text" class="input-field" id="llmModel" placeholder="deepseek-chat"></div>
+        <div class="flex flex-gap-sm" style="margin-bottom:12px;">
+          <div class="input-group" style="flex:1;margin:0;"><label>上下文窗口（留空=按模型自动）</label><input type="number" class="input-field" id="profileContextWindow" placeholder="自动"></div>
+          <div class="input-group" style="flex:1;margin:0;"><label>最大输出（留空=默认 32768）</label><input type="number" class="input-field" id="profileMaxOut" placeholder="32768"></div>
+        </div>
+        <div class="flex flex-gap-sm">
+          <button class="btn btn-primary" onclick="saveLLMConfig()">💾 保存到当前档案</button>
+          <button class="btn btn-secondary" onclick="saveAndActivate()">⚡ 保存并设为当前</button>
+          <button class="btn btn-secondary" onclick="testLLM()">🔌 测试连接</button>
+        </div>
+        <div id="llmStatus" class="mt-8"></div>
+        <div id="templateBox" class="mt-16" style="display:none;">
+          <label class="text-sm" style="color:var(--text-dim);">从模板快速添加：</label>
+          <div id="templateList" class="flex flex-gap-sm" style="flex-wrap:wrap;margin-top:6px;"></div>
+        </div>
+      </div></div>
+    </div>
+
+    <!-- ═══ PERSONA TAB ═══ -->
+    <div class="tab-content" id="tab-persona">
+      <div class="card"><div class="card-header"><div class="card-icon">🎭</div><h3>人格加载</h3></div><div class="card-body">
+        <div id="personaStatus"><div class="spinner"></div></div>
+        <div class="flex flex-gap-sm mt-16">
+          <button class="btn btn-primary" onclick="selectPersona()">📂 选择人格包</button>
+          <button class="btn btn-secondary" onclick="loadDefaultPersona()">📦 加载默认</button>
+        </div>
+        <div id="personaResult" class="mt-8"></div>
+      </div></div>
+    </div>
+
+    <!-- ═══ SOMA TAB ═══ -->
+    <div class="tab-content" id="tab-soma">
+      <div class="card"><div class="card-header"><div class="card-icon">🧬</div><h3>代谢设置</h3></div><div class="card-body">
+        <div class="input-group"><label>自动代谢间隔（分钟）</label><input type="number" class="input-field" id="somaInterval" min="10" placeholder="60"></div>
+        <div class="input-group"><label>对话保留天数（超过自动归档，不删除）</label><input type="number" class="input-field" id="somaKeepDays" min="1" placeholder="30"></div>
+        <div class="setting-row"><div><div class="setting-label">反射弧自动反应</div><div class="setting-desc">对疼痛信号（磁盘不足/心跳失联/LLM 超时等）自动处理</div></div><label class="toggle"><input type="checkbox" id="somaReflex" onchange="saveSoma()"><span class="slider"></span></label></div>
+        <div class="flex flex-gap-sm mt-16">
+          <button class="btn btn-primary" onclick="saveSoma()">💾 保存</button>
+          <button class="btn btn-secondary" onclick="runMetabolismNow()">⚙️ 立即代谢</button>
+        </div>
+        <div id="somaStatus" class="mt-8"></div>
+      </div></div>
+
+      <div class="card"><div class="card-header"><div class="card-icon">🗑️</div><h3>聊天数据</h3></div><div class="card-body">
+        <p class="text-sm mb-8" style="color:var(--text-dim);">聊天记录删除入口：对话页侧栏（悬停 ✕ / 顶部清空按钮 / 单条消息悬停 ✕）。此处提供全局清空。</p>
+        <button class="btn btn-danger btn-sm" onclick="clearAllChats()">🗑️ 清空全部对话记录</button>
+        <div id="chatClearResult" class="mt-8"></div>
+      </div></div>
+    </div>
+
+    <!-- ═══ GENERAL TAB ═══ -->
+    <div class="tab-content" id="tab-general">
+      <div class="card"><div class="card-header"><div class="card-icon">🎨</div><h3>显示</h3></div><div class="card-body">
+        <div class="setting-row"><div><div class="setting-label">主题模式</div><div class="setting-desc">深色 / 浅色</div></div><button class="btn btn-secondary btn-sm" onclick="StellarTheme.toggle();toast('主题已切换','success');">切换主题</button></div>
+      </div></div>
+
+      <div class="card"><div class="card-header"><div class="card-icon">📬</div><h3>NAS Inbox</h3></div><div class="card-body">
+        <div class="setting-row"><div><div class="setting-label">启用 NAS Inbox</div><div class="setting-desc">通过 NAS WebDAV 收发跨节点消息</div></div><label class="toggle"><input type="checkbox" id="nasEnabled" onchange="saveGeneral()"><span class="slider"></span></label></div>
+        <div class="setting-row"><div><div class="setting-label">NAS Inbox 路径</div><div class="setting-desc">例如: Z:/qclaw/inbox</div></div><div><input type="text" class="input-field" id="nasPath" onchange="saveGeneral()" style="width:280px;" placeholder="Z:/qclaw/inbox"></div></div>
+      </div></div>
+
+      <div class="card"><div class="card-header"><div class="card-icon">💓</div><h3>灵魂增长</h3></div><div class="card-body">
+        <div class="setting-row"><div><div class="setting-label">自动灵魂增长</div><div class="setting-desc">每次对话后自动自省提炼洞察</div></div><label class="toggle"><input type="checkbox" id="soulWatch" onchange="toggleSoulWatch()"><span class="slider"></span></label></div>
+      </div></div>
+
+      <div class="card"><div class="card-header"><div class="card-icon">⚠️</div><h3>危险区域</h3></div><div class="card-body">
+        <button class="btn btn-danger btn-sm" onclick="resetAll()">🗑️ 重置所有配置</button>
+        <div id="resetResult" class="mt-8"></div>
+      </div></div>
+    </div>
+
+    <!-- ═══ ABOUT TAB ═══ -->
+    <div class="tab-content" id="tab-about">
+      <div class="card"><div class="card-header"><div class="card-icon">✨</div><h3>STELLAR NYX 3.0</h3></div><div class="card-body">
+        <div class="code-block">版本: 3.0.0
+平台: ANIMA OS Desktop Node
+引擎: Electron 28
+架构: 🧠 LLM + 🎭 人格 + 💓 SOMA + 🌐 AnimaLink
+</div>
+        <p class="mt-16 text-sm" style="color:var(--text-dim);">Powered by Iris 🌈🦋</p>
+        <p class="text-xs" style="color:var(--text-muted);">灵元星辰科技（深圳）有限公司 · ANIMA OS</p>
+        <div class="mt-16">
+          <div class="input-group"><label>AnimaLink 地址</label><input type="text" class="input-field" id="animlinkAddr" style="font-family:monospace;font-size:0.82rem;" value="http://127.0.0.1:5053"></div>
+          <div class="input-group"><label>NAS WebDAV 地址</label><input type="text" class="input-field" id="nasAddr" style="font-family:monospace;font-size:0.82rem;" value="http://NAS_HOST:5005/SOFTWARE/qclaw/"></div>
+        </div>
+      </div></div>
+    </div>
+  </div>
+  <script src="../../shared/theme.js"></script>
+  <script src="../../shared/navigation.js"></script>
+  <script src="../../shared/nav-inject.js"></script>
+  <script src="../../shared/state.js"></script>
+  <script>
+    // ── Tab Switching ──
+    document.getElementById('tabBar').addEventListener('click', function(e) {
+      var tab = e.target.closest('.tab');
+      if (!tab) return;
+      document.querySelectorAll('.tab').forEach(function(t){ t.classList.remove('active'); });
+      document.querySelectorAll('.tab-content').forEach(function(t){ t.classList.remove('active'); });
+      tab.classList.add('active');
+      document.getElementById('tab-' + tab.dataset.tab).classList.add('active');
+    });
+
+    function toast(msg, type) {
+      var el = document.getElementById('toast');
+      el.className = 'status-box status-' + (type||'info');
+      el.innerHTML = '<span class="icon">' + ({info:'ℹ️',success:'✅',error:'❌',warning:'⚠️'}[type]||'ℹ️') + '</span> ' + msg;
+      el.classList.remove('hidden');
+      setTimeout(function(){ el.classList.add('hidden'); }, 4000);
+    }
+
+    // ── DID ──
+    async function refreshDIDStatus() {
+      try {
+        var r = await window.stellarNyx.didStatus();
+        if (r.exists) {
+          document.getElementById('didStatus').innerHTML =
+            '<div class="code-block" style="cursor:pointer;" title="点击复制 DID" onclick="copyText(\''+r.did+'\')">' +
+            'DID: ' + r.did + '<br>' +
+            '公钥: ' + (r.publicKeyHex || '').substring(0,32) + '...<br>' +
+            '创建时间: ' + (r.created || '') + '<br>' +
+            '绑定数: ' + ((r.attestations||[]).length) + '</div>';
+          document.getElementById('btnGenDid').textContent = '🔄 重新生成 DID';
+        } else {
+          document.getElementById('didStatus').innerHTML = '<div class="status-box status-warning"><span class="icon">⚠️</span>尚未生成 DID 身份</div>';
+          document.getElementById('btnGenDid').textContent = '🔑 生成 DID';
+        }
+      } catch(e) {
+        document.getElementById('didStatus').innerHTML = '<div class="status-box status-error"><span class="icon">❌</span>' + e.message + '</div>';
+      }
+    }
+
+    async function generateDID() {
+      if (!confirm('⚠️ 重新生成 DID 会覆盖现有身份，确认继续？')) return;
+      var btn = document.getElementById('btnGenDid');
+      btn.disabled = true; btn.textContent = '⏳ 生成中...';
+      try {
+        var r = await window.stellarNyx.didGenerate();
+        if (r.success) {
+          toast('✅ DID 生成成功: ' + r.did.substring(0,24) + '...', 'success');
+          await refreshDIDStatus();
+        } else {
+          toast('❌ ' + r.error, 'error');
+        }
+      } catch(e) { toast('❌ ' + e.message, 'error'); }
+      btn.disabled = false; btn.textContent = '🔄 重新生成 DID';
+    }
+
+    // ── Carbon ──
+    async function bindCarbon() {
+      var id = document.getElementById('carbonId').value.trim();
+      if (!id) { toast('请输入碳基标识', 'warning'); return; }
+      try {
+        var r = await window.stellarNyx.carbonBind(id);
+        if (r.success) {
+          document.getElementById('carbonStatus').innerHTML = '<div class="status-box status-success"><span class="icon">✅</span>' + r.message + '</div>';
+          toast('✅ 碳基绑定成功', 'success');
+        } else {
+          document.getElementById('carbonStatus').innerHTML = '<div class="status-box status-error"><span class="icon">❌</span>' + r.error + '</div>';
+        }
+      } catch(e) { toast('❌ ' + e.message, 'error'); }
+    }
+
+    // ── Node Registration ──
+    async function registerNode() {
+      var label = document.getElementById('nodeLabel').value.trim() || 'STELLAR NYX 节点';
+      try {
+        var r = await window.stellarNyx.identityRegister(label);
+        if (r.success) {
+          document.getElementById('regStatus').innerHTML = '<div class="status-box status-success"><span class="icon">✅</span>节点注册成功！ID: ' + r.nodeId + '</div>';
+          toast('✅ 节点已注册', 'success');
+        } else {
+          document.getElementById('regStatus').innerHTML = '<div class="status-box status-error"><span class="icon">❌</span>' + r.error + '</div>';
+        }
+      } catch(e) { toast('❌ ' + e.message, 'error'); }
+    }
+
+    // ── LLM / 模型档案 ──
+    var profilesCache = [], activeProfileId = null, templatesCache = [];
+
+    function profileFormValues() {
+      var cw = document.getElementById('profileContextWindow').value.trim();
+      var mo = document.getElementById('profileMaxOut').value.trim();
+      return {
+        id: document.getElementById('profileSelect').value || undefined,
+        label: document.getElementById('profileLabel').value.trim(),
+        endpoint: document.getElementById('llmEndpoint').value.trim(),
+        apiKey: document.getElementById('llmApiKey').value.trim(),
+        model: document.getElementById('llmModel').value.trim(),
+        contextWindow: cw ? Number(cw) : null,
+        maxOutputTokens: mo ? Number(mo) : null
+      };
+    }
+
+    function fillProfileForm(p) {
+      document.getElementById('profileLabel').value = (p && p.label) || '';
+      document.getElementById('llmEndpoint').value = (p && p.endpoint) || '';
+      document.getElementById('llmApiKey').value = (p && p.apiKey) || '';
+      document.getElementById('llmModel').value = (p && p.model) || '';
+      document.getElementById('profileContextWindow').value = (p && p.contextWindow) || '';
+      document.getElementById('profileMaxOut').value = (p && p.maxOutputTokens) || '';
+    }
+
+    function renderProfileSelect(profiles, activeId) {
+      profilesCache = profiles || [];
+      activeProfileId = activeId || null;
+      var sel = document.getElementById('profileSelect');
+      sel.innerHTML = profilesCache.map(function (p) {
+        return '<option value="' + p.id + '"' + (p.id === activeId ? ' selected' : '') + '>' +
+          ((p.id === activeId) ? '● ' : '') + (p.label || p.model || p.id) + ' — ' + (p.model || '') + '</option>';
+      }).join('') || '<option value="">（无档案）</option>';
+      var act = profilesCache.find(function (x) { return x.id === activeId; });
+      document.getElementById('profileHint').textContent = act
+        ? ('当前生效：' + (act.label || act.model) + '　模型 ' + (act.model || '—') + '　Endpoint ' + (act.endpoint || '—'))
+        : '尚未配置任何模型';
+      if (act) fillProfileForm(act);
+    }
+
+    async function loadProfiles(preferId) {
+      try {
+        var r = await window.stellarNyx.llmListProfiles();
+        if (!r.success) { toast('❌ 读取档案失败: ' + r.error, 'error'); return; }
+        templatesCache = r.templates || [];
+        renderProfileSelect(r.profiles, r.activeProfile);
+        var target = preferId || r.activeProfile;
+        var p = (r.profiles || []).find(function (x) { return x.id === target; });
+        if (p) {
+          document.getElementById('profileSelect').value = p.id;
+          fillProfileForm(p);
+        }
+        renderTemplates();
+      } catch (e) { toast('❌ ' + e.message, 'error'); }
+    }
+
+    function renderTemplates() {
+      var box = document.getElementById('templateBox');
+      var list = document.getElementById('templateList');
+      if (!templatesCache.length) { box.style.display = 'none'; return; }
+      box.style.display = 'block';
+      list.innerHTML = templatesCache.map(function (t, i) {
+        return '<button class="btn btn-ghost btn-sm" onclick="useTemplate(' + i + ')" title="' + (t.note || '') + '">' + t.label + '</button>';
+      }).join('');
+    }
+
+    function useTemplate(i) {
+      var t = templatesCache[i];
+      if (!t) return;
+      document.getElementById('profileSelect').value = '';
+      document.getElementById('profileLabel').value = t.label || '';
+      document.getElementById('llmEndpoint').value = t.endpoint || '';
+      document.getElementById('llmModel').value = t.model || '';
+      document.getElementById('llmApiKey').value = '';
+      document.getElementById('profileContextWindow').value = '';
+      document.getElementById('profileMaxOut').value = '';
+      document.getElementById('profileHint').textContent = '新档案（未保存）：填入 API Key 后点「保存并设为当前」';
+      toast('已套用模板：' + t.label + '，请填 API Key', 'info');
+    }
+
+    function selectProfile(id) {
+      var p = profilesCache.find(function (x) { return x.id === id; });
+      if (p) fillProfileForm(p);
+    }
+
+    async function saveProfile(activate) {
+      var v = profileFormValues();
+      if (!v.model && !v.endpoint) { toast('⚠️ 模型名或 Endpoint 至少要填一个', 'error'); return; }
+      try {
+        var r = await window.stellarNyx.llmSaveProfile(v);
+        if (!r.success) { toast('❌ ' + r.error, 'error'); return; }
+        if (activate) {
+          var sw = await window.stellarNyx.llmSwitchProfile(r.profile.id);
+          if (!sw.success) { toast('❌ 设为当前失败: ' + sw.error, 'error'); return; }
+          toast('✅ 已保存并切换为当前：' + (r.profile.label || r.profile.model), 'success');
+        } else {
+          toast('✅ 档案已保存' + (r.profile.id === activeProfileId ? '（当前生效）' : ''), 'success');
+        }
+        await loadProfiles(r.profile.id);
+      } catch (e) { toast('❌ ' + e.message, 'error'); }
+    }
+
+    async function saveLLMConfig() { await saveProfile(false); }
+    async function saveAndActivate() { await saveProfile(true); }
+
+    async function addProfile() {
+      document.getElementById('profileSelect').value = '';
+      fillProfileForm({});
+      document.getElementById('profileHint').textContent = '新档案（未保存）';
+      toast('填写后点「保存并设为当前」', 'info');
+    }
+
+    async function deleteProfile() {
+      var id = document.getElementById('profileSelect').value;
+      if (!id) { toast('⚠️ 没有选中的档案', 'error'); return; }
+      if (!confirm('确定删除该模型档案？只删配置，不影响已发生的对话。')) return;
+      try {
+        var r = await window.stellarNyx.llmDeleteProfile(id);
+        if (!r.success) { toast('❌ ' + r.error, 'error'); return; }
+        toast('🗑 已删除', 'success');
+        await loadProfiles();
+      } catch (e) { toast('❌ ' + e.message, 'error'); }
+    }
+
+    async function testLLM() {
+      var v = profileFormValues();
+      var cfg = {
+        endpoint: v.endpoint || 'https://api.deepseek.com/v1/chat/completions',
+        apiKey: v.apiKey,
+        model: v.model || 'deepseek-chat'
+      };
+      var el = document.getElementById('llmStatus');
+      el.innerHTML = '<div class="spinner" style="width:24px;height:24px;margin:8px 0;"></div>';
+      try {
+        var r = await window.stellarNyx.llmTestConnection(cfg);
+        el.innerHTML = '<div class="status-box status-' + (r.success?'success':'error') + '"><span class="icon">' + (r.success?'✅':'❌') + '</span>' + (r.message || (r.success?'连接成功':'连接失败')) + '</div>';
+      } catch(e) {
+        el.innerHTML = '<div class="status-box status-error"><span class="icon">❌</span>' + e.message + '</div>';
+      }
+    }
+
+    // ── Persona ──
+    async function refreshPersonaStatus() {
+      try {
+        var r = await window.stellarNyx.personaStatus();
+        if (r.loaded) {
+          document.getElementById('personaStatus').innerHTML = '<div class="status-box status-success"><span class="icon">✅</span>已加载人格包: ' + ((r.persona||{}).packageName||'STELLAR NYX') + '</div>';
+        } else {
+          document.getElementById('personaStatus').innerHTML = '<div class="status-box status-warning"><span class="icon">⚠️</span>未加载人格包</div>';
+        }
+      } catch(e) {
+        document.getElementById('personaStatus').innerHTML = '<div class="status-box status-error"><span class="icon">❌</span>' + e.message + '</div>';
+      }
+    }
+
+    async function selectPersona() {
+      try {
+        var r = await window.stellarNyx.personaSelect();
+        if (r.success) return await loadPersona(r.filePath);
+        if (r.canceled) return;
+        toast('❌ ' + r.error, 'error');
+      } catch(e) { toast('❌ ' + e.message, 'error'); }
+    }
+
+    async function loadPersona(filePath) {
+      try {
+        var r = await window.stellarNyx.personaLoad(filePath);
+        if (r.success) {
+          document.getElementById('personaResult').innerHTML = '<div class="status-box status-success"><span class="icon">✅</span>' + r.message + '</div>';
+          await refreshPersonaStatus();
+        } else {
+          document.getElementById('personaResult').innerHTML = '<div class="status-box status-error"><span class="icon">❌</span>' + r.error + '</div>';
+        }
+      } catch(e) { toast('❌ ' + e.message, 'error'); }
+    }
+
+    async function loadDefaultPersona() {
+      try {
+        var r = await window.stellarNyx.personaLoadDefault();
+        if (r.success) {
+          document.getElementById('personaResult').innerHTML = '<div class="status-box status-success"><span class="icon">✅</span>默认人格已加载</div>';
+          await refreshPersonaStatus();
+        } else {
+          document.getElementById('personaResult').innerHTML = '<div class="status-box status-' + (r.notFound?'warning':'error') + '"><span class="icon">⚠️</span>' + (r.notFound?'默认人格包未找到，请手动选择':'加载失败: '+r.error) + '</div>';
+        }
+      } catch(e) { toast('❌ ' + e.message, 'error'); }
+    }
+
+    // ── General ──
+    async function saveGeneral() {
+      try {
+        var r = await window.stellarNyx.settingsGet();
+        var cfg = r.success && r.config ? r.config : {};
+        cfg.nasInbox = {
+          enabled: document.getElementById('nasEnabled').checked,
+          path: document.getElementById('nasPath').value
+        };
+        await window.stellarNyx.settingsSave(cfg);
+        toast('✅ 已保存', 'success');
+      } catch(e) { toast('❌ ' + e.message, 'error'); }
+    }
+
+    async function toggleSoulWatch() {
+      var enabled = document.getElementById('soulWatch').checked;
+      try {
+        await window.stellarNyx.soulSetWatch(enabled);
+        toast(enabled ? '✅ 灵魂增长已开启' : '灵魂增长已关闭', enabled ? 'success' : 'info');
+      } catch(e) { toast('❌ ' + e.message, 'error'); }
+    }
+
+    async function saveSoma() {
+      try {
+        var r = await window.stellarNyx.settingsGet();
+        var cfg = r.success && r.config ? r.config : {};
+        cfg.soma = {
+          metabolismIntervalMin: parseInt(document.getElementById('somaInterval').value, 10) || 60,
+          convKeepDays: parseInt(document.getElementById('somaKeepDays').value, 10) || 30,
+          reflexEnabled: document.getElementById('somaReflex').checked
+        };
+        await window.stellarNyx.settingsSave(cfg);
+        var el = document.getElementById('somaStatus');
+        el.innerHTML = '<div class="status-box status-success"><span class="icon">✅</span>SOMA 设置已保存（重启后生效）</div>';
+        setTimeout(function(){ el.innerHTML=''; }, 4000);
+      } catch(e) { toast('❌ ' + e.message, 'error'); }
+    }
+
+    async function runMetabolismNow() {
+      try {
+        var r = await window.stellarNyx.somaMetabolismRunNow();
+        var el = document.getElementById('somaStatus');
+        if (r && r.success) {
+          el.innerHTML = '<div class="status-box status-success"><span class="icon">✅</span>代谢完成：归档 ' + (r.archived||0) + ' 个对话，清理 ' + (r.cleaned||0) + ' 个过期文件</div>';
+        } else {
+          el.innerHTML = '<div class="status-box status-error"><span class="icon">❌</span>' + ((r&&r.error)||'代谢失败') + '</div>';
+        }
+        setTimeout(function(){ el.innerHTML=''; }, 5000);
+      } catch(e) { toast('❌ ' + e.message, 'error'); }
+    }
+
+    async function clearAllChats() {
+      if (!confirm('⚠️ 确定清空全部对话记录？此操作不可恢复！')) return;
+      try {
+        var r = await window.stellarNyx.conversationClearAll();
+        var el = document.getElementById('chatClearResult');
+        el.innerHTML = '<div class="status-box status-success"><span class="icon">✅</span>已清空 ' + (r.deleted||0) + ' 条对话记录</div>';
+        setTimeout(function(){ el.innerHTML=''; }, 4000);
+      } catch(e) { toast('❌ ' + e.message, 'error'); }
+    }
+
+    async function resetAll() {
+      if (!confirm('确定要重置所有配置吗？DID 私钥将保留。')) return;
+      try {
+        await window.stellarNyx.settingsReset();
+        document.getElementById('resetResult').innerHTML = '<div class="status-box status-success"><span class="icon">✅</span>已重置，请刷新页面</div>';
+        toast('✅ 配置已重置', 'success');
+      } catch(e) { toast('❌ ' + e.message, 'error'); }
+    }
+
+    function copyText(text) {
+      navigator.clipboard.writeText(text).then(function() {
+        toast('📋 已复制到剪贴板', 'success');
+      }).catch(function() {
+        toast('复制失败', 'error');
+      });
+    }
+
+    // ── Init ──
+    document.body.style.opacity = '1';
+
+    (async function init() {
+      await StellarState.init();
+
+      // DID
+      await refreshDIDStatus();
+
+      // Persona
+      await refreshPersonaStatus();
+
+      // LLM 模型档案
+      await loadProfiles();
+
+      // General
+      try {
+        var rs = await window.stellarNyx.settingsGet();
+        if (rs.success && rs.config) {
+          var c = rs.config;
+          if (c.nasInbox) {
+            document.getElementById('nasEnabled').checked = c.nasInbox.enabled || false;
+            document.getElementById('nasPath').value = c.nasInbox.path || '';
+          }
+          document.getElementById('soulWatch').checked = c.soulWatch !== false;
+
+          // SOMA
+          if (c.soma) {
+            document.getElementById('somaInterval').value = c.soma.metabolismIntervalMin || 60;
+            document.getElementById('somaKeepDays').value = c.soma.convKeepDays || 30;
+            document.getElementById('somaReflex').checked = c.soma.reflexEnabled !== false;
+          }
+
+          // Endpoint config from settings
+          if (c.animlinkAddr) document.getElementById('animlinkAddr').value = c.animlinkAddr;
+          if (c.nasAddr) document.getElementById('nasAddr').value = c.nasAddr;
+        }
+      } catch(_) {}
+    })();
+  </script>
+</body>
+</html>

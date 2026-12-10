@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>STELLAR NYX 3.0 — 任务管理</title>
+  <link rel="stylesheet" href="../../styles/main.css">
+</head>
+<body>
+  <div id="nav-container"></div>
+  <div class="main">
+    <div class="page-title"><span class="accent-bar"></span>📋 任务管理</div>
+    <div id="toast" class="status-box hidden"></div>
+
+    <div class="task-input-row">
+      <input type="text" class="input-field" id="taskInput" placeholder="添加新任务..." onkeydown="if(event.key==='Enter')addTask()">
+      <select id="taskPriority" class="select-field" style="width:100px;">
+        <option value="high">🔴 高</option>
+        <option value="medium" selected>🟡 中</option>
+        <option value="low">⚪ 低</option>
+      </select>
+      <button class="btn btn-primary" onclick="addTask()">+ 添加</button>
+    </div>
+
+    <div id="taskList"><div class="empty-state"><div class="empty-icon">📋</div><p>暂无任务</p></div></div>
+  </div>
+  <script src="../../shared/theme.js"></script>
+  <script src="../../shared/navigation.js"></script>
+  <script src="../../shared/nav-inject.js"></script>
+  <script src="../../shared/state.js"></script>
+  <script>
+    function toast(msg,type){var el=document.getElementById('toast');el.className='status-box status-'+(type||'info');el.innerHTML='<span class="icon">'+({info:'ℹ️',success:'✅',error:'❌',warning:'⚠️'}[type]||'ℹ️')+'</span> '+msg;el.classList.remove('hidden');setTimeout(function(){el.classList.add('hidden')},3000);}
+    async function loadTasks(){try{var r=await window.stellarNyx.taskList();var list=document.getElementById('taskList');if(r.success&&r.tasks&&r.tasks.length){list.innerHTML=r.tasks.map(function(t){var p=t.priority||'medium';return'<div class="task-item"><div class="task-check'+(t.status==='completed'?' done':'')+'" onclick="toggleTask(\''+t.id+'\')"></div><div class="task-body"><div class="task-title'+(t.status==='completed'?' done':'')+'">'+esc(t.title)+'</div>'+(t.description?'<div class="task-desc">'+esc(t.description)+'</div>':'')+'</div><div class="task-priority '+p+'"></div><div class="task-actions"><button class="btn btn-ghost btn-sm" onclick="deleteTask(\''+t.id+'\')">🗑️</button></div></div>';}).join('');}else{list.innerHTML='<div class="empty-state"><div class="empty-icon">📋</div><p>暂无任务</p></div>';}}catch(e){toast(e.message,'error');}}
+    async function addTask(){var title=document.getElementById('taskInput').value.trim();if(!title){toast('请输入任务标题','warning');return;}var priority=document.getElementById('taskPriority').value;try{var r=await window.stellarNyx.taskCreate({title:title,priority:priority});if(r.success){document.getElementById('taskInput').value='';loadTasks();toast('✅ 任务已添加','success');}else{toast(r.error,'error');}}catch(e){toast(e.message,'error');}}
+    async function toggleTask(id){try{var r=await window.stellarNyx.taskList();if(r.success&&r.tasks){var t=r.tasks.find(function(t){return t.id===id;});if(t){var newStatus=t.status==='completed'?'pending':'completed';await window.stellarNyx.taskUpdate({id:id,updates:{status:newStatus}});loadTasks();}}}catch(e){}}
+    async function deleteTask(id){try{await window.stellarNyx.taskDelete(id);loadTasks();toast('✅ 任务已删除','success');}catch(e){toast(e.message,'error');}}
+    function esc(s){return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');}
+    document.body.style.opacity='1';loadTasks();
+  </script>
+</body>
+</html>
